@@ -16,6 +16,8 @@ var monster_hit: float = 0.0
 ## Text is drawn crisp at full resolution by DungeonView, not in the pixel view.
 var texts: Array = []
 var realm: Dictionary = DungeonRun.REALMS[0]
+var pressed_door: float = -1.0
+var pressed_i: int = -1
 
 func _process(_d: float) -> void:
 	queue_redraw()
@@ -39,6 +41,7 @@ func _draw() -> void:
 	elif mode == "run" and run != null:
 		if run.state == "choose":
 			for i in range(run.doors.size()):
+				run.doors[i]["_i"] = i
 				_draw_door(_door_rect(i, run.doors.size()), run.doors[i])
 			_draw_hero(Vector2(360, 780), 2.4, false)
 		elif run.state == "combat":
@@ -107,17 +110,39 @@ func _draw_door(r: Rect2, door: Dictionary) -> void:
 	var kind := String(door["kind"])
 	var known := bool(door["known"])
 	var arch_c := Vector2(r.get_center().x, r.position.y + r.size.x * 0.5)
-	var frame := Color("4a4652")
-	draw_circle(arch_c, r.size.x * 0.5 + 10.0, frame)
-	draw_rect(Rect2(r.position.x - 10.0, arch_c.y, r.size.x + 20.0, r.end.y - arch_c.y), frame)
-	var wood := Color("3a2416") if kind != "boss" else Color("3a0a10")
-	draw_circle(arch_c, r.size.x * 0.5, wood)
-	draw_rect(Rect2(r.position.x, arch_c.y, r.size.x, r.end.y - arch_c.y), wood)
-	for i in range(4):
-		var x := r.position.x + float(i + 1) * r.size.x / 5.0
-		draw_line(Vector2(x, r.position.y + 20.0), Vector2(x, r.end.y), Color("24160c"), 3.0)
+	var light := Color(String(realm["light"]))
+	# stone arch with blocks and a moonlit edge
+	var frame := Color("5a5478")
+	draw_circle(arch_c, r.size.x * 0.5 + 14.0, Color("0c0a14"))
+	draw_rect(Rect2(r.position.x - 14.0, arch_c.y, r.size.x + 28.0, r.end.y - arch_c.y), Color("0c0a14"))
+	draw_circle(arch_c, r.size.x * 0.5 + 11.0, frame)
+	draw_rect(Rect2(r.position.x - 11.0, arch_c.y, r.size.x + 22.0, r.end.y - arch_c.y), frame)
+	draw_rect(Rect2(r.position.x - 11.0, arch_c.y, 3.0, r.end.y - arch_c.y), Color("8a82b8"))
+	for k in range(5):
+		var yy := arch_c.y + 10.0 + float(k) * (r.end.y - arch_c.y) / 5.0
+		draw_rect(Rect2(r.position.x - 11.0, yy, 11.0, 2.0), Color("3a3456"))
+		draw_rect(Rect2(r.end.x, yy + 14.0, 11.0, 2.0), Color("3a3456"))
+	var wood := Color("6a4228") if kind != "boss" else Color("6a1a24")
+	var wood_d := wood.darkened(0.35)
+	draw_circle(arch_c, r.size.x * 0.5, wood_d)
+	draw_rect(Rect2(r.position.x, arch_c.y, r.size.x, r.end.y - arch_c.y), wood_d)
+	draw_circle(arch_c, r.size.x * 0.5 - 4.0, wood)
+	draw_rect(Rect2(r.position.x + 4.0, arch_c.y, r.size.x - 8.0, r.end.y - arch_c.y), wood)
+	for i in range(5):
+		var x := r.position.x + 4.0 + float(i) * (r.size.x - 8.0) / 5.0
+		draw_rect(Rect2(x, r.position.y + 14.0, 2.0, r.end.y - r.position.y - 14.0), wood.lightened(0.15))
+		draw_rect(Rect2(x - 2.0, r.position.y + 14.0, 2.0, r.end.y - r.position.y - 14.0), wood_d)
 	for y in [r.position.y + 110.0, r.end.y - 50.0]:
-		draw_rect(Rect2(r.position.x, y, r.size.x, 10.0), DarkArt.IRON)
+		draw_rect(Rect2(r.position.x + 2.0, y, r.size.x - 4.0, 12.0), DarkArt.IRON_DARK)
+		draw_rect(Rect2(r.position.x + 2.0, y, r.size.x - 4.0, 3.0), Color("7a7488"))
+		for sx in range(3):
+			draw_rect(Rect2(r.position.x + 18.0 + float(sx) * (r.size.x - 40.0) / 2.0, y + 4.0, 4.0, 4.0), Color("b0a8c0"))
+	# ring handle
+	draw_arc(Vector2(r.end.x - 26.0, r.end.y - 90.0), 8.0, 0.0, TAU, 12, Color("c8a040"), 3.0)
+	# tap feedback
+	if pressed_door >= 0.0 and int(door.get("_i", -1)) == pressed_i:
+		draw_circle(arch_c, r.size.x * 0.5, Color(light.r, light.g, light.b, 0.35 * pressed_door))
+		draw_rect(Rect2(r.position.x, arch_c.y, r.size.x, r.end.y - arch_c.y), Color(light.r, light.g, light.b, 0.35 * pressed_door))
 	var pulse := 0.6 + 0.4 * sin(t * 3.0 + r.position.x)
 	var icon_c := arch_c + Vector2(0, 30)
 	var col := Color("b0a0c0")

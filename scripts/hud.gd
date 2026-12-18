@@ -68,6 +68,18 @@ var _cauldron_pick: int = -1
 var _last_craft: Dictionary = {}
 var _queue_popups: Array = []
 var _levelup: Control = null
+var _finger_down: bool = false
+var _last_touch_ms: int = 0
+
+func _input(ev: InputEvent) -> void:
+	if ev is InputEventScreenTouch:
+		_finger_down = (ev as InputEventScreenTouch).pressed
+		_last_touch_ms = Time.get_ticks_msec()
+	elif ev is InputEventScreenDrag:
+		_last_touch_ms = Time.get_ticks_msec()
+	elif ev is InputEventMouseButton:
+		_finger_down = (ev as InputEventMouseButton).pressed
+		_last_touch_ms = Time.get_ticks_msec()
 
 func _ready() -> void:
 	tower = get_node(tower_path)
@@ -96,7 +108,9 @@ func _process(delta: float) -> void:
 	_refresh_acc += delta
 	if _refresh_acc >= 1.0:
 		_refresh_acc = 0.0
-		if modal.visible and _modal_kind in ["room", "workers", "report", "quests", "lift", "farm", "market"]:
+		# Never rebuild a list under the player's finger: that broke scrolling.
+		var idle := not _finger_down and Time.get_ticks_msec() - _last_touch_ms > 2500
+		if idle and modal.visible and _modal_kind in ["room", "workers", "report", "quests", "lift", "farm", "market"]:
 			_render_modal()
 	if not modal.visible and dungeon == null and arcade == null and _levelup == null and not _queue_popups.is_empty():
 		var p: Array = _queue_popups.pop_front()
@@ -116,10 +130,10 @@ func _make_theme() -> Theme:
 	th.set_color("font_color", "Label", C_TEXT)
 	th.set_color("font_outline_color", "Label", Color("0c0810"))
 	th.set_constant("outline_size", "Label", 4)
-	th.set_stylebox("normal", "Button", _box("3a2448", "6a4a80", "22142c"))
-	th.set_stylebox("hover", "Button", _box("4a2e5c", "8a62a4", "2a1838"))
-	th.set_stylebox("pressed", "Button", _box("22142c", "22142c", "4a2e5c"))
-	th.set_stylebox("disabled", "Button", _box("1e1824", "2c2434", "141018"))
+	th.set_stylebox("normal", "Button", _box("3a2a64", "8a6ad8", "1c1238"))
+	th.set_stylebox("hover", "Button", _box("4a3680", "a888f0", "241848"))
+	th.set_stylebox("pressed", "Button", _box("241848", "241848", "4a3680"))
+	th.set_stylebox("disabled", "Button", _box("1e1a2c", "2e2a40", "12101c"))
 	th.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	th.set_color("font_color", "Button", C_TEXT)
 	th.set_color("font_hover_color", "Button", Color.WHITE)
@@ -128,12 +142,12 @@ func _make_theme() -> Theme:
 	th.set_color("font_outline_color", "Button", Color("0c0810"))
 	th.set_constant("outline_size", "Button", 4)
 	th.set_constant("icon_max_width", "Button", 30)
-	th.set_stylebox("panel", "PanelContainer", _box("1a1220", "3a2a48", "0e0a12", 12))
+	th.set_stylebox("panel", "PanelContainer", _box("1c1636", "4a3a7a", "0c0a1a", 12))
 	th.set_stylebox("background", "ProgressBar", _box("0e0a12", "0e0a12", "1e1624", 0))
-	th.set_stylebox("fill", "ProgressBar", _box("9a4ad0", "d090ff", "5a2a8a", 0))
+	th.set_stylebox("fill", "ProgressBar", _box("9a5aff", "e0b8ff", "5a2aa0", 0))
 	th.set_stylebox("panel", "TooltipPanel", _box("1a1220", "3a2a48", "0e0a12"))
 	var vs := StyleBoxFlat.new()
-	vs.bg_color = Color("6a4a80")
+	vs.bg_color = Color("8a6ad8")
 	th.set_stylebox("grabber", "VScrollBar", vs)
 	th.set_stylebox("grabber_highlight", "VScrollBar", vs)
 	var vsb := StyleBoxFlat.new()
@@ -215,7 +229,7 @@ func _build_ui() -> void:
 	top.offset_left = 6
 	top.offset_right = -6
 	top.offset_top = 6
-	top.add_theme_stylebox_override("panel", _box("140e1a", "34264a", "0a070c", 8))
+	top.add_theme_stylebox_override("panel", PixelUI.frame(Color("120e26"), Color("8a5ad8"), Color("7affd0"), 12))
 	root.add_child(top)
 	var tv := VBoxContainer.new()
 	tv.add_theme_constant_override("separation", 4)
@@ -304,8 +318,8 @@ func _build_ui() -> void:
 	bottom.offset_left = 6
 	bottom.offset_right = -6
 	bottom.offset_bottom = -6
-	bottom.offset_top = -158
-	bottom.add_theme_stylebox_override("panel", _box("140e1a", "34264a", "0a070c", 8))
+	bottom.offset_top = -168
+	bottom.add_theme_stylebox_override("panel", PixelUI.frame(Color("120e26"), Color("8a5ad8"), Color("d890ff"), 12))
 	root.add_child(bottom)
 	var grid := GridContainer.new()
 	grid.columns = 5
@@ -352,6 +366,7 @@ func _build_ui() -> void:
 	root.add_child(modal_dim)
 	modal = PanelContainer.new()
 	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	modal.add_theme_stylebox_override("panel", PixelUI.frame(Color("141030"), Color("9a6ae8"), Color("ffd84a"), 18))
 	modal.visible = false
 	root.add_child(modal)
 	var mv := VBoxContainer.new()
@@ -370,6 +385,7 @@ func _build_ui() -> void:
 	x.add_theme_stylebox_override("normal", _box("a02030", "e05060", "5a0a14"))
 	head.add_child(x)
 	modal_scroll = ScrollContainer.new()
+	modal_scroll.scroll_deadzone = 10
 	modal_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	modal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	mv.add_child(modal_scroll)
@@ -644,6 +660,7 @@ func _render_modal() -> void:
 		"collection": _render_collection()
 		"levelup": _render_levelup(_modal_arg)
 		"quest_done": _render_quest_done(_modal_arg)
+	PixelUI.touch_scroll(modal_body)
 	modal_scroll.set_deferred("scroll_vertical", keep_scroll)
 
 func _row(children: Array, sep: int = 8) -> HBoxContainer:

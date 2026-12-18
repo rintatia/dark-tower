@@ -157,32 +157,111 @@ static func _tinted_icon(ci: CanvasItem, name: String, pos: Vector2, px: float, 
 				c = tint.darkened(clampf(0.7 - base.get_luminance(), 0.0, 0.6))
 			ci.draw_rect(Rect2(pos + Vector2(x, y) * px, Vector2(px, px)), c)
 
-## Generates a 9-slice pixel bevel box (outline, highlight, shadow) at 3x.
+## Generates a 9-slice pixel bevel box at 3x: rounded outline, soft top
+## highlight, a lighter upper band and a shaded lower lip.
 static func box(fill: Color, light: Color, dark: Color, outline: Color = Color("0c0810"), margin: int = 6) -> StyleBoxTexture:
-	var n := 8
-	var img := Image.create(n * PX, n * PX, false, Image.FORMAT_RGBA8)
-	for y in range(n):
-		for x in range(n):
-			var c := fill
-			var corner := (x == 0 or x == n - 1) and (y == 0 or y == n - 1)
-			if corner:
-				c = Color(0, 0, 0, 0)
-			elif x == 0 or y == 0 or x == n - 1 or y == n - 1:
-				c = outline
-			elif x == 1 or y == 1:
-				c = light
-			elif x == n - 2 or y == n - 2:
-				c = dark
-			for yy in range(PX):
-				for xx in range(PX):
-					img.set_pixel(x * PX + xx, y * PX + yy, c)
-	var tex := ImageTexture.create_from_image(img)
+	var key := "box%s%s%s%s" % [fill.to_html(), light.to_html(), dark.to_html(), outline.to_html()]
+	var tex: ImageTexture = _tex_cache.get(key)
+	if tex == null:
+		var n := 10
+		var img := Image.create(n * PX, n * PX, false, Image.FORMAT_RGBA8)
+		for y in range(n):
+			for x in range(n):
+				var e := mini(mini(x, y), mini(n - 1 - x, n - 1 - y))
+				var c := fill
+				var cx := mini(x, n - 1 - x)
+				var cy := mini(y, n - 1 - y)
+				if cx == 0 and cy == 0:
+					c = Color(0, 0, 0, 0)
+				elif (cx == 0 and cy == 1) or (cx == 1 and cy == 0):
+					c = outline
+				elif e == 0:
+					c = outline
+				elif cx == 1 and cy == 1:
+					c = light if y < n / 2 else dark
+				elif y == 1:
+					c = light
+				elif y == n - 2:
+					c = dark
+				elif x == 1 or x == n - 2:
+					c = light.lerp(fill, 0.5) if y < n / 2 else dark.lerp(fill, 0.4)
+				elif y == 2:
+					c = fill.lerp(light, 0.35)
+				elif y == 3:
+					c = fill.lerp(light, 0.15)
+				elif y == n - 3:
+					c = fill.lerp(dark, 0.35)
+				img.fill_rect(Rect2i(x * PX, y * PX, PX, PX), c)
+		tex = ImageTexture.create_from_image(img)
+		_tex_cache[key] = tex
+	var sb := StyleBoxTexture.new()
+	sb.texture = tex
+	sb.set_texture_margin(SIDE_LEFT, 3 * PX)
+	sb.set_texture_margin(SIDE_RIGHT, 3 * PX)
+	sb.set_texture_margin(SIDE_TOP, 4 * PX)
+	sb.set_texture_margin(SIDE_BOTTOM, 3 * PX)
+	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+		sb.set_content_margin(side, margin)
+	return sb
+
+## Ornate panel frame: violet double trim with gold corner studs set with a
+## gem, like a fantasy inventory window.
+static func frame(fill: Color = Color("15102a"), trim: Color = Color("8a5ad8"), gem: Color = Color("d890ff"), margin: int = 14) -> StyleBoxTexture:
+	var key := "frame%s%s%s" % [fill.to_html(), trim.to_html(), gem.to_html()]
+	var tex: ImageTexture = _tex_cache.get(key)
+	if tex == null:
+		var n := 16
+		var ol := Color("080512")
+		var gold := Color("f0c050")
+		var gold_d := Color("8a5a1a")
+		var img := Image.create(n * PX, n * PX, false, Image.FORMAT_RGBA8)
+		for y in range(n):
+			for x in range(n):
+				var cx := mini(x, n - 1 - x)
+				var cy := mini(y, n - 1 - y)
+				var e := mini(cx, cy)
+				var c := fill
+				if e == 0:
+					c = ol
+				elif e == 1:
+					c = trim.lightened(0.25) if (y < n / 2 and cy <= cx) or (x < n / 2 and cx <= cy) else trim.darkened(0.35)
+				elif e == 2:
+					c = trim.darkened(0.15)
+				elif e == 3:
+					c = ol
+				elif e == 4:
+					c = fill.lightened(0.08)
+				# corner stud: gold disc with a gem
+				var d := Vector2(float(cx) - 2.0, float(cy) - 2.0).length()
+				if cx <= 5 and cy <= 5:
+					if d <= 1.0:
+						c = gem if (cx + cy) % 2 == 0 else gem.lightened(0.4)
+					elif d <= 2.2:
+						c = gold if (x < n / 2) == (y < n / 2) or y < n / 2 else gold_d
+					elif d <= 3.0:
+						c = ol
+				if cx == 0 and cy == 0:
+					c = Color(0, 0, 0, 0)
+				img.fill_rect(Rect2i(x * PX, y * PX, PX, PX), c)
+		tex = ImageTexture.create_from_image(img)
+		_tex_cache[key] = tex
 	var sb := StyleBoxTexture.new()
 	sb.texture = tex
 	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
-		sb.set_texture_margin(side, 3 * PX)
+		sb.set_texture_margin(side, 6 * PX)
 		sb.set_content_margin(side, margin)
 	return sb
+
+## Lets a finger drag scroll a list even when it starts on a card or button:
+## children pass touches up to the ScrollContainer, which cancels the button
+## press once the drag passes its deadzone.
+static func touch_scroll(node: Node) -> void:
+	for c in node.get_children():
+		if c is Control:
+			var ctl := c as Control
+			if ctl.mouse_filter == Control.MOUSE_FILTER_STOP and not (ctl is ScrollContainer):
+				ctl.mouse_filter = Control.MOUSE_FILTER_PASS
+		touch_scroll(c)
 
 static var _tex_cache: Dictionary = {}
 

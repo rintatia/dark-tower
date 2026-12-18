@@ -24,6 +24,8 @@ var info: Label
 var msg: Label
 var actions: HBoxContainer
 var door_buttons: Array[Button] = []
+## 720x1280 layer kept centred on screen so buttons sit exactly on the art.
+var stage: Control
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -46,6 +48,9 @@ func _ready() -> void:
 	cam.zoom = Vector2(0.5, 0.5)
 	canvas.add_child(cam)
 
+	stage = Control.new()
+	stage.size = Vector2(720, 1280)
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var text_layer := Control.new()
 	text_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	text_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -53,15 +58,18 @@ func _ready() -> void:
 		var f: Font = get_theme_default_font()
 		for e in canvas.texts:
 			var col: Color = e[5]
-			text_layer.draw_string_outline(f, e[0], String(e[1]), e[2], e[3], e[4], 6, Color(0.02, 0, 0.04, col.a))
-			text_layer.draw_string(f, e[0], String(e[1]), e[2], e[3], e[4], col))
+			var tp: Vector2 = e[0] + stage.position
+			text_layer.draw_string_outline(f, tp, String(e[1]), e[2], e[3], e[4], 6, Color(0.02, 0, 0.04, col.a))
+			text_layer.draw_string(f, tp, String(e[1]), e[2], e[3], e[4], col))
 	text_layer.set_process(true)
 	add_child(text_layer)
+	add_child(stage)
 	_text_layer = text_layer
 	var top := PanelContainer.new()
 	top.position = Vector2(8, 8)
 	top.size = Vector2(704, 120)
-	add_child(top)
+	top.add_theme_stylebox_override("panel", PixelUI.frame(Color("120e26"), Color("8a5ad8"), Color("ff6070"), 12))
+	stage.add_child(top)
 	info = Label.new()
 	info.add_theme_font_size_override("font_size", 19)
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -75,12 +83,12 @@ func _ready() -> void:
 	msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	msg.add_theme_font_size_override("font_size", 19)
 	msg.add_theme_color_override("font_color", Color("f0e0c8"))
-	add_child(msg)
+	stage.add_child(msg)
 	actions = HBoxContainer.new()
 	actions.position = Vector2(14, 1010)
 	actions.size = Vector2(692, 90)
 	actions.add_theme_constant_override("separation", 10)
-	add_child(actions)
+	stage.add_child(actions)
 	for i in range(3):
 		var b := Button.new()
 		b.flat = true
@@ -88,14 +96,17 @@ func _ready() -> void:
 		for s in ["normal", "hover", "pressed"]:
 			b.add_theme_stylebox_override(s, StyleBoxEmpty.new())
 		var idx := i
+		b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+		b.mouse_filter = Control.MOUSE_FILTER_STOP
 		b.pressed.connect(func() -> void: _on_door(idx))
-		add_child(b)
+		stage.add_child(b)
 		door_buttons.append(b)
 	pick_depth = Game.dungeon_max_depth()
 	_show_lobby()
 
 func _process(delta: float) -> void:
 	t += delta
+	stage.position = ((size - stage.size) * 0.5).round()
 	shake = maxf(0.0, shake - delta * 3.0)
 	hero_lunge = maxf(0.0, hero_lunge - delta * 4.0)
 	monster_hit = maxf(0.0, monster_hit - delta * 3.0)
@@ -115,6 +126,8 @@ func _process(delta: float) -> void:
 	canvas.shake = shake
 	canvas.hero_lunge = hero_lunge
 	canvas.monster_hit = monster_hit
+	if canvas.pressed_door >= 0.0:
+		canvas.pressed_door -= delta * 3.0
 	if _text_layer:
 		_text_layer.queue_redraw()
 
@@ -150,8 +163,8 @@ func _layout_doors() -> void:
 		b.visible = i < n
 		if i < n:
 			var r: Rect2 = canvas._door_rect(i, n)
-			b.position = r.position
-			b.size = r.size
+			b.position = r.position - Vector2(16, 16)
+			b.size = r.size + Vector2(32, 32)
 
 func _show_lobby() -> void:
 	mode = "lobby"
@@ -228,6 +241,8 @@ func _refresh_run() -> void:
 func _on_door(i: int) -> void:
 	if run == null or run.state != "choose":
 		return
+	canvas.pressed_i = i
+	canvas.pressed_door = 1.0
 	Sfx.play("click")
 	var before_hp := run.hp
 	var before_gold := run.gold

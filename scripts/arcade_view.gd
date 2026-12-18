@@ -185,6 +185,7 @@ func _show_lobby() -> void:
 	scroll.offset_left = 16
 	scroll.offset_right = -16
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.scroll_deadzone = 10
 	ui.add_child(scroll)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -228,6 +229,7 @@ func _show_lobby() -> void:
 		play.custom_minimum_size = Vector2(110, 70)
 		play.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(play)
+	PixelUI.touch_scroll(list)
 	var back := _btn("Back to the tower", func() -> void: closed.emit(), "hammer")
 	back.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	back.offset_left = 16
