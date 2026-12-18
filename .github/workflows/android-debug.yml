@@ -23,7 +23,7 @@ jobs:
   export-android-debug:
     name: Export ARM64 debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 60
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -43,8 +43,10 @@ jobs:
           sdkmanager \
             "platform-tools" \
             "platforms;android-35" \
+            "platforms;android-36" \
             "build-tools;35.0.1" \
-            "ndk;28.1.13356709" \
+            "build-tools;36.1.0" \
+            "ndk;29.0.14206865" \
             "cmake;3.10.2.4988404"
 
       - name: Set up Godot 4.7.2 and matching export templates
@@ -99,7 +101,7 @@ jobs:
       - name: Export signed release APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-release "Android Release" build/DarkTower.apk
+          godot --headless --path . --install-android-build-template --export-release "Android Release" build/DarkTower.apk
           test -s build/DarkTower.apk
 
       - name: Verify APK is signed, not debuggable, and asks for no permissions
@@ -110,8 +112,12 @@ jobs:
           if grep -q "CN=Android Debug" /tmp/sig.txt; then echo "Signed with a debug key"; exit 1; fi
           "$BT/aapt" dump badging build/DarkTower.apk | tee /tmp/badging.txt | head -n 25
           if grep -q "application-debuggable" /tmp/badging.txt; then echo "APK is debuggable"; exit 1; fi
+          "$BT/aapt" dump xmltree build/DarkTower.apk AndroidManifest.xml > /tmp/manifest.txt
+          grep -o 'android:authorities([^)]*)="[^"]*"' /tmp/manifest.txt | sort | tee /tmp/auth.txt
+          if [ "$(sort /tmp/auth.txt | uniq -d | wc -l)" != "0" ]; then echo "Duplicate content provider authorities"; exit 1; fi
           "$BT/aapt" dump permissions build/DarkTower.apk | tee /tmp/perms.txt
-          if grep -q "uses-permission" /tmp/perms.txt; then echo "APK requests permissions"; exit 1; fi
+          # Only the app-private androidx signature permission is allowed (never shown to users).
+          if grep "uses-permission" /tmp/perms.txt | grep -v "DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" | grep -q .; then echo "APK requests permissions"; exit 1; fi
           grep -q "versionName='${VERSION}'" /tmp/badging.txt
           cp build/DarkTower.apk "build/DarkTower-v${VERSION}.apk"
           (cd build && sha256sum "DarkTower-v${VERSION}.apk" | tee "DarkTower-v${VERSION}.apk.sha256")
@@ -119,7 +125,7 @@ jobs:
       - name: Export OpenGL variant (fallback build for testing)
         run: |
           sed -i 's#renderer/rendering_method.mobile="mobile"#renderer/rendering_method.mobile="gl_compatibility"#' project.godot
-          godot --headless --path . --export-release "Android Release" "build/DarkTower-v${VERSION}-opengl.apk"
+          godot --headless --path . --install-android-build-template --export-release "Android Release" "build/DarkTower-v${VERSION}-opengl.apk"
           test -s "build/DarkTower-v${VERSION}-opengl.apk"
           "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify "build/DarkTower-v${VERSION}-opengl.apk"
           git checkout project.godot

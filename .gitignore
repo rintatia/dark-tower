@@ -6,3 +6,4 @@ build/
 *.jks
 *.p12
 screenshots/_raw/
+android/
