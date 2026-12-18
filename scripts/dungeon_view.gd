@@ -64,6 +64,9 @@ func _ready() -> void:
 	add_child(top)
 	info = Label.new()
 	info.add_theme_font_size_override("font_size", 19)
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	info.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	top.add_child(info)
 	msg = Label.new()
 	msg.position = Vector2(30, 900)
@@ -123,7 +126,7 @@ func _btn(text: String, cb: Callable, icon_name: String = "", danger: bool = fal
 	b.custom_minimum_size = Vector2(0, 76)
 	b.add_theme_font_size_override("font_size", 20)
 	if icon_name != "":
-		b.icon = PixelUI.icon_texture(icon_name, 3)
+		PixelUI.center_content(b, text, PixelUI.icon_texture(icon_name, 3), 20)
 	if danger:
 		b.add_theme_stylebox_override("normal", PixelUI.box(Color("8a1020"), Color("e04050"), Color("4a060e")))
 		b.add_theme_stylebox_override("hover", PixelUI.box(Color("a01828"), Color("ff6070"), Color("5a0a14")))

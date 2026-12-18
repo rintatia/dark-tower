@@ -159,7 +159,7 @@ func _button(text: String, cb: Callable, size: int = 18, icon_name: String = "")
 	b.add_theme_font_size_override("font_size", size)
 	b.focus_mode = Control.FOCUS_NONE
 	if icon_name != "":
-		b.icon = PixelUI.icon_texture(icon_name, 3)
+		PixelUI.center_content(b, text, PixelUI.icon_texture(icon_name, 3), size)
 	b.pressed.connect(func() -> void:
 		Sfx.play("click")
 		cb.call())
@@ -344,9 +344,8 @@ func _build_ui() -> void:
 	modal_scroll.add_child(modal_body)
 
 func _nav(text: String, icon_name: String, cb: Callable) -> Button:
-	var b := _button(text, cb, 13, icon_name)
-	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	var b := _button("", cb, 13)
+	PixelUI.center_content(b, text, PixelUI.icon_texture(icon_name, 3), 13, true)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.custom_minimum_size = Vector2(0, 66)
 	b.add_theme_constant_override("h_separation", 0)
@@ -375,8 +374,11 @@ func _quest_card(i: int) -> Button:
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var who := _label("", 12, C_DIM)
 	who.clip_text = true
+	who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var what := _label("", 14, C_TEXT)
 	what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	what.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	what.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	what.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	what.max_lines_visible = 2
 	var bar := ProgressBar.new()
@@ -437,13 +439,13 @@ func _refresh() -> void:
 		var bar: ProgressBar = card.get_meta("bar")
 		bar.max_value = float(q["target"])
 		bar.value = clampf(Game.quest_progress(q), 0.0, float(q["target"]))
-	btn_floor.text = "Floor %s" % _fmt(float(Game.floor_cost()))
-	btn_dig.text = "Dig %s" % _fmt(float(Game.crypt_cost()))
+	PixelUI.set_button_text(btn_floor, "Floor %s" % _fmt(float(Game.floor_cost())))
+	PixelUI.set_button_text(btn_dig, "Dig %s" % _fmt(float(Game.crypt_cost())))
 	var ems := Game.active_emergencies()
 	btn_emergency.visible = ems.size() > 0 and dungeon == null
 	if ems.size() > 0:
 		var r: Dictionary = Game.rooms[ems[0]]
-		btn_emergency.text = "%s on %s  %ds  (fix: %d gold)" % [String(Game.EMERGENCIES[String(r["em"])]), Game.floor_label(int(r["level"])), int(ceil(float(r["em_left"]))), Game.respond_cost(r)]
+		PixelUI.set_button_text(btn_emergency, "%s on %s  %ds  (fix: %d gold)" % [String(Game.EMERGENCIES[String(r["em"])]), Game.floor_label(int(r["level"])), int(ceil(float(r["em_left"]))), Game.respond_cost(r)])
 
 func _on_toast(msg: String) -> void:
 	_toast_queue.append(msg)
@@ -678,6 +680,7 @@ func _build_entry(id: String, level: int, slot: int) -> Control:
 	v.add_child(prev)
 	var w := Game.room_width(id)
 	var top_row := _row([_label("%ds" % int(d.get("time", 0)), 13, C_DIM), _label("[%s]" % "#".repeat(w), 13, C_GOLD)], 6)
+	top_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(top_row)
 	var title := String(d["name"])
 	if bool(d.get("blueprint", false)):

@@ -201,3 +201,54 @@ static func icon_texture(name: String, px: int = PX) -> ImageTexture:
 	var tex := ImageTexture.create_from_image(img)
 	_tex_cache[key] = tex
 	return tex
+
+## Replaces a button's text/icon with a centred group (icon + label), so the
+## content sits exactly in the middle of the box, horizontally and vertically.
+static func center_content(b: Button, text: String, icon_tex: Texture2D, font_size: int, vertical: bool = false) -> void:
+	b.text = ""
+	b.icon = null
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box: BoxContainer = VBoxContainer.new() if vertical else HBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 2 if vertical else 8)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if icon_tex != null:
+		var tr := TextureRect.new()
+		tr.texture = icon_tex
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_child(tr)
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", font_size)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.visible = text != ""
+	box.add_child(l)
+	cc.add_child(box)
+	b.add_child(cc)
+	b.set_meta("content_label", l)
+	b.draw.connect(func() -> void:
+		var want := box.get_combined_minimum_size() + Vector2(24, 14)
+		if b.custom_minimum_size.x < want.x or b.custom_minimum_size.y < want.y:
+			b.custom_minimum_size = Vector2(maxf(b.custom_minimum_size.x, want.x), maxf(b.custom_minimum_size.y, want.y))
+		var col := b.get_theme_color("font_disabled_color") if b.disabled else b.get_theme_color("font_color")
+		if b.has_theme_color_override("font_color") and not b.disabled:
+			col = b.get_theme_color("font_color")
+		l.add_theme_color_override("font_color", col)
+		cc.modulate = Color(1, 1, 1, 0.55) if b.disabled else Color.WHITE)
+
+static func set_button_text(b: Button, text: String) -> void:
+	if b.has_meta("content_label"):
+		var l: Label = b.get_meta("content_label")
+		l.text = text
+		l.visible = text != ""
+	else:
+		b.text = text

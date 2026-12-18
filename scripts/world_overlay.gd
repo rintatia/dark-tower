@@ -62,9 +62,11 @@ func _badge(p: Vector2, s: String, col: Color, bg: Color, sz: int = 15, icon: St
 	var r := Rect2(p - Vector2(w, 0), Vector2(w, sz + 8.0))
 	draw_rect(r, bg)
 	draw_rect(r, Color(0, 0, 0, 0.9), false, 2.0)
+	var cy := r.position.y + r.size.y * 0.5
 	if icon != "":
-		_icon(r.position + Vector2(6.0 + float(sz) * 0.5, 4.0 + float(sz) * 0.5), float(sz) * 0.5, icon)
-	draw_string(bold, r.position + Vector2(6.0 + iw, sz + 2.0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, col)
+		_icon(Vector2(r.position.x + 6.0 + float(sz) * 0.5, cy), float(sz) * 0.5, icon)
+	var base := cy + (bold.get_ascent(sz) - bold.get_descent(sz)) * 0.5
+	draw_string(bold, Vector2(r.position.x + 6.0 + iw, base), s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, col)
 	return w
 
 func _icon(c: Vector2, r: float, kind: String) -> void:
