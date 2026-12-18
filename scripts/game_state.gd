@@ -106,6 +106,8 @@ var _rng := RandomNumberGenerator.new()
 var autosave_enabled: bool = true
 
 func _ready() -> void:
+	if OS.has_feature("nogame"):
+		return
 	_rng.randomize()
 	_load_data()
 	if not load_game():
@@ -708,6 +710,8 @@ func utility_efficiency() -> float:
 	return minf(m, b)
 
 func _process(delta: float) -> void:
+	if OS.has_feature("nogame"):
+		return
 	_acc += delta
 	var stepped := false
 	while _acc >= SIM_STEP:

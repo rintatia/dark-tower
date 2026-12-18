@@ -9,6 +9,8 @@ var _ambient: AudioStreamPlayer
 var muted: bool = false
 
 func _ready() -> void:
+	if OS.has_feature("nosfx"):
+		return
 	_build.call_deferred()
 
 func _build() -> void:

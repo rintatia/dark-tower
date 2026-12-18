@@ -23,7 +23,7 @@ jobs:
   export-android-debug:
     name: Export ARM64 debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -133,6 +133,10 @@ jobs:
           godot --headless --path diagnostics/blank --install-android-build-template --export-release "Android Release" "$PWD/build/DT-Test-A-blank.apk" >> build/diagnostics-log.txt 2>&1 || true
           godot --headless --path diagnostics/blank_noimm --install-android-build-template --export-release "Android Release" "$PWD/build/DT-Test-B-blank-noimmersive.apk" >> build/diagnostics-log.txt 2>&1 || true
           godot --headless --path . --install-android-build-template --export-release "Android Diag" "$PWD/build/DT-Test-C-systems.apk" >> build/diagnostics-log.txt 2>&1 || true
+          godot --headless --path . --install-android-build-template --export-release "Android Diag D" "$PWD/build/DT-Test-D-no-gamecore.apk" >> build/diagnostics-log.txt 2>&1 || true
+          godot --headless --path . --install-android-build-template --export-release "Android Diag E" "$PWD/build/DT-Test-E-no-sound.apk" >> build/diagnostics-log.txt 2>&1 || true
+          godot --headless --path . --install-android-build-template --export-release "Android Diag F" "$PWD/build/DT-Test-F-no-font.apk" >> build/diagnostics-log.txt 2>&1 || true
+          godot --headless --path . --install-android-build-template --export-release "Android Diag H" "$PWD/build/DT-Test-H-none.apk" >> build/diagnostics-log.txt 2>&1 || true
           ls -la build/
 
       - name: Upload APK artifact

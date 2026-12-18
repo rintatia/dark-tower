@@ -37,3 +37,4 @@ environment/defaults/default_clear_color=Color(0.03, 0.01, 0.05, 1)
 
 [gui]
 theme/custom_font="res://fonts/Nunito-ExtraBold.woff2"
+theme/custom_font.nofont=""
