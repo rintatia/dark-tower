@@ -16,8 +16,8 @@ var t: float = 0.0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	font = load("res://fonts/Tiny5-Regular.woff2")
-	bold = load("res://fonts/Tiny5-Regular.woff2")
+	font = load("res://fonts/Nunito-ExtraBold.woff2")
+	bold = load("res://fonts/Nunito-ExtraBold.woff2")
 
 func _process(delta: float) -> void:
 	t += delta

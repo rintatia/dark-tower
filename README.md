@@ -21,7 +21,7 @@ A dark fantasy pixel-art tower builder for Android (Godot 4.7.2). Raise an endle
 - **Collecting:** materials across 5 rarities (Common, Rare, Epic, Legendary, Mythic), a Collector's Book with set rewards, and a discovery codex.
 - **Alchemy:** combine any two items. The same pair always yields the same new thing: an elixir (timed buff), a relic (equippable passive), a reagent, or a building Blueprint.
 - **Trading:** the Black Market's stock rotates, and its "hot" demand changes the sell prices.
-- **Pixel art everywhere:** the world, room previews, farm and dungeon render at 1/3 resolution and are scaled up with no smoothing. The UI uses bevelled pixel frames, bitmap icons and the Tiny5 pixel font.
+- **Pixel art everywhere:** the world, room previews, farm and dungeon render at 1/3 resolution and are scaled up with no smoothing. The UI uses bevelled pixel frames, bitmap icons; text uses the readable Nunito ExtraBold so it stays legible on phones.
 
 ## Build the APK (GitHub Actions, free)
 
@@ -56,4 +56,4 @@ godot --headless --path . --script res://tests/gameplay_smoke.gd
 python tests/static_audit.py
 ```
 
-Art and sound are generated in code. The font is Tiny5 (SIL Open Font License, see `fonts/OFL.txt`).
+Art and sound are generated in code. Fonts are Nunito and Grenze Gotisch (SIL Open Font License, see `fonts/OFL.txt`).

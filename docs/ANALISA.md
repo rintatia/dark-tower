@@ -69,7 +69,7 @@ Semua aset **dibuat lewat kode** (tidak ada file gambar/suara pihak ketiga), seh
 |---|---|
 | Bahasa Inggris semua | Semua teks game, data, NPC, misi dalam bahasa Inggris. Audit statis menolak teks UI berbahasa Indonesia. |
 | Loading page | `scenes/boot.tscn`: menara pixel di bawah bulan darah, progress bar, tips; memuat scene utama di background. |
-| Wajib pixel art, UI compact | Dunia dirender di SubViewport 1/3 resolusi (nearest), preview ruangan/kebun/dungeon juga. UI: kotak bevel pixel 9-slice, ikon bitmap 10x10, font Tiny5 (OFL). |
+| Wajib pixel art, UI compact | Dunia dirender di SubViewport 1/3 resolusi (nearest), preview ruangan/kebun/dungeon juga. UI: kotak bevel pixel 9-slice, ikon bitmap 10x10, font Nunito ExtraBold yang mudah dibaca + Grenze Gotisch untuk judul (OFL). |
 | Ukuran ruangan berbeda | Lantai 6 unit; ruangan lebar 1, 2, 3 unit; landmark 6 unit. |
 | Lantai unlimited + bangunan baru tiap level | Biaya lantai ×1.2/lantai; Level Menara (XP dari bangun, misi, dungeon, alkimia, panen). 30 arketipe × 5 tier = 150 bangunan yang terbuka bertahap di level 1–34, plus bangunan Blueprint tak terbatas. |
 | Misi unlimited & immersive | 3 misi aktif dari 8 NPC dengan dialog; prolog 4 misi lalu generator tak berujung (14 jenis tujuan, skala per level). |

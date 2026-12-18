@@ -275,9 +275,29 @@ func _draw_floor(level: int) -> void:
 		elif not drawn.has(k):
 			drawn[k] = true
 			_draw_room(k)
-	# floor slab + label
+	# floor slab + ceiling beam
 	draw_rect(Rect2(lr.position.x, lr.end.y - 8.0, lr.size.x, 8.0), Color("1c1820"))
 	draw_rect(Rect2(lr.position.x, lr.end.y - 8.0, lr.size.x, 2.0), Color("3a3440"))
+	draw_rect(Rect2(lr.position.x, lr.position.y, lr.size.x, 5.0), Color("15111a"))
+	# partition walls between rooms (and thinner ones between empty units)
+	for s in range(1, Game.SLOTS):
+		var a := Game.occupant(level, s - 1)
+		var b := Game.occupant(level, s)
+		if a != "" and a == b:
+			continue
+		var x := lr.position.x + float(s) * SLOT_W
+		_partition(x, lr.position.y, lr.size.y - 8.0, a != "" or b != "")
+
+func _partition(x: float, y: float, h: float, solid: bool) -> void:
+	if solid:
+		draw_rect(Rect2(x - 5.0, y, 10.0, h), Color("1e1924"))
+		draw_rect(Rect2(x - 5.0, y, 2.0, h), Color("3a3346"))
+		draw_rect(Rect2(x + 3.0, y, 2.0, h), Color("0c0a10"))
+		# capital and base stones
+		draw_rect(Rect2(x - 7.0, y + 4.0, 14.0, 6.0), Color("2e2838"))
+		draw_rect(Rect2(x - 7.0, y + h - 8.0, 14.0, 8.0), Color("2e2838"))
+	else:
+		draw_rect(Rect2(x - 2.0, y, 4.0, h), Color("120e16"))
 
 func _draw_empty_slot(level: int, slot: int) -> void:
 	var r := slot_rect(level, slot)
@@ -366,8 +386,6 @@ func _draw_room(key: String) -> void:
 	draw_rect(bar, Color(0, 0, 0, 0.6))
 	var cc := Color("60d070") if cond >= 70.0 else (Color("e0b040") if cond >= 40.0 else Color("e03030"))
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * cond / 100.0, bar.size.y)), cc)
-	# vertical separator
-	draw_line(Vector2(rect.end.x, rect.position.y), Vector2(rect.end.x, rect.end.y), Color("0e0c12"), 3.0)
 
 func _star(c: Vector2, r: float, col: Color) -> void:
 	var pts := PackedVector2Array()

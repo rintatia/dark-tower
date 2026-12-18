@@ -18,12 +18,14 @@ const TIPS := [
 var t: float = 0.0
 var progress: float = 0.0
 var font: Font
+var title_font: Font
 var tip: String
 var _done: bool = false
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	font = load("res://fonts/Tiny5-Regular.woff2")
+	font = load("res://fonts/Nunito-ExtraBold.woff2")
+	title_font = load("res://fonts/GrenzeGotisch-Bold.woff2")
 	tip = TIPS[randi() % TIPS.size()]
 	ResourceLoader.load_threaded_request(MAIN)
 
@@ -108,9 +110,9 @@ func _draw() -> void:
 	# title
 	var title := "DARK TOWER"
 	var ty := h * 0.74
-	draw_string_outline(font, Vector2(0, ty), title, HORIZONTAL_ALIGNMENT_CENTER, w, 84, 18, Color("3a0010"))
-	draw_string_outline(font, Vector2(0, ty), title, HORIZONTAL_ALIGNMENT_CENTER, w, 84, 8, Color("0c0810"))
-	draw_string(font, Vector2(0, ty), title, HORIZONTAL_ALIGNMENT_CENTER, w, 84, Color("ffd0d8"))
+	draw_string_outline(title_font, Vector2(0, ty), title, HORIZONTAL_ALIGNMENT_CENTER, w, 104, 18, Color("3a0010"))
+	draw_string_outline(title_font, Vector2(0, ty), title, HORIZONTAL_ALIGNMENT_CENTER, w, 104, 8, Color("0c0810"))
+	draw_string(title_font, Vector2(0, ty), title, HORIZONTAL_ALIGNMENT_CENTER, w, 104, Color("ffd0d8"))
 	draw_string(font, Vector2(0, ty + 44), "a dark fantasy tower builder", HORIZONTAL_ALIGNMENT_CENTER, w, 24, Color("a898b8"))
 	# progress bar
 	var bar := Rect2(w * 0.15, h * 0.84, w * 0.7, 30)
@@ -121,4 +123,4 @@ func _draw() -> void:
 	draw_rect(Rect2(bar.position, Vector2(fillw, bar.size.y)), Color("9a2ad0"))
 	draw_rect(Rect2(bar.position, Vector2(fillw, PX)), Color("d090ff"))
 	draw_string(font, Vector2(0, bar.end.y + 40), "Summoning the tower... %d%%" % int(progress * 100.0), HORIZONTAL_ALIGNMENT_CENTER, w, 22, Color("e8d8ff"))
-	draw_string(font, Vector2(w * 0.08, h * 0.95), tip, HORIZONTAL_ALIGNMENT_CENTER, w * 0.84, 18, Color("8a7a98"))
+	draw_multiline_string(font, Vector2(w * 0.08, h * 0.93), tip, HORIZONTAL_ALIGNMENT_CENTER, w * 0.84, 18, 3, Color("8a7a98"))

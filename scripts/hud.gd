@@ -103,7 +103,7 @@ func _box(fill: String, light: String, dark: String, margin: int = 8) -> StyleBo
 
 func _make_theme() -> Theme:
 	var th := Theme.new()
-	th.default_font = load("res://fonts/Tiny5-Regular.woff2")
+	th.default_font = load("res://fonts/Nunito-ExtraBold.woff2")
 	th.default_font_size = 18
 	th.set_color("font_color", "Label", C_TEXT)
 	th.set_color("font_outline_color", "Label", Color("0c0810"))

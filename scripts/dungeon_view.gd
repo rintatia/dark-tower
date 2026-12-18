@@ -19,6 +19,7 @@ var hero_lunge: float = 0.0
 var monster_hit: float = 0.0
 
 var canvas: Node2D
+var _text_layer: Control
 var info: Label
 var msg: Label
 var actions: HBoxContainer
@@ -45,6 +46,18 @@ func _ready() -> void:
 	cam.zoom = Vector2(1.0 / 3.0, 1.0 / 3.0)
 	canvas.add_child(cam)
 
+	var text_layer := Control.new()
+	text_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	text_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text_layer.draw.connect(func() -> void:
+		var f: Font = get_theme_default_font()
+		for e in canvas.texts:
+			var col: Color = e[5]
+			text_layer.draw_string_outline(f, e[0], String(e[1]), e[2], e[3], e[4], 6, Color(0.02, 0, 0.04, col.a))
+			text_layer.draw_string(f, e[0], String(e[1]), e[2], e[3], e[4], col))
+	text_layer.set_process(true)
+	add_child(text_layer)
+	_text_layer = text_layer
 	var top := PanelContainer.new()
 	top.position = Vector2(8, 8)
 	top.size = Vector2(704, 120)
@@ -53,7 +66,7 @@ func _ready() -> void:
 	info.add_theme_font_size_override("font_size", 19)
 	top.add_child(info)
 	msg = Label.new()
-	msg.position = Vector2(30, 880)
+	msg.position = Vector2(30, 900)
 	msg.size = Vector2(660, 110)
 	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -98,6 +111,8 @@ func _process(delta: float) -> void:
 	canvas.shake = shake
 	canvas.hero_lunge = hero_lunge
 	canvas.monster_hit = monster_hit
+	if _text_layer:
+		_text_layer.queue_redraw()
 
 # ------------------------------------------------------------------ UI states
 func _btn(text: String, cb: Callable, icon_name: String = "", danger: bool = false) -> Button:

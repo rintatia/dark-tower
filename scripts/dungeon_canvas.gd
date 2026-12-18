@@ -13,6 +13,8 @@ var popups: Array = []
 var shake: float = 0.0
 var hero_lunge: float = 0.0
 var monster_hit: float = 0.0
+## Text is drawn crisp at full resolution by DungeonView, not in the pixel view.
+var texts: Array = []
 
 func _process(_d: float) -> void:
 	queue_redraw()
@@ -26,6 +28,7 @@ func _door_rect(i: int, n: int) -> Rect2:
 	return Rect2(x0 + float(i) * (w + gap), 470.0, w, h)
 
 func _draw() -> void:
+	texts.clear()
 	var off := Vector2(sin(t * 60.0), cos(t * 47.0)) * shake * 8.0
 	draw_set_transform(off, 0.0, Vector2.ONE)
 	draw_rect(Rect2(Vector2(-40, -40), Vector2(800, 1360)), Color("06040a"))
@@ -49,7 +52,7 @@ func _draw() -> void:
 		var life := float(p["life"])
 		var pos: Vector2 = p["p"] + Vector2(0, -(1.2 - life) * 80.0)
 		var c: Color = p["col"]
-		draw_string(_font(), pos + Vector2(-120, 0), String(p["text"]), HORIZONTAL_ALIGNMENT_CENTER, 240, 34, Color(c.r, c.g, c.b, clampf(life, 0.0, 1.0)))
+		_text(pos + Vector2(-120, 0), String(p["text"]), HORIZONTAL_ALIGNMENT_CENTER, 240, 34, Color(c.r, c.g, c.b, clampf(life, 0.0, 1.0)))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_corridor() -> void:
@@ -114,7 +117,7 @@ func _draw_door(r: Rect2, door: Dictionary) -> void:
 			"boss":
 				col = Color("ff2040")
 				DarkArt.prop(self, "skull", icon_c + Vector2(0, 26), 4.0, t, col, 0.0)
-				draw_string(_font(), Vector2(r.position.x, r.end.y + 34.0), "BOSS", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 26, col)
+				_text(Vector2(r.position.x, r.end.y + 34.0), "BOSS", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 26, col)
 			"chest":
 				col = Color("ffcc40")
 				draw_rect(Rect2(icon_c + Vector2(-24, -8), Vector2(48, 30)), DarkArt.WOOD)
@@ -134,7 +137,7 @@ func _draw_door(r: Rect2, door: Dictionary) -> void:
 				DarkArt.prop(self, "crystal", icon_c + Vector2(0, 30), 1.6, t, col, 0.0)
 		DarkArt.glow(self, icon_c, 40.0, col, 0.35 * pulse)
 	else:
-		draw_string(_font(), icon_c + Vector2(-40, 22), "?", HORIZONTAL_ALIGNMENT_CENTER, 80, 72, Color(0.85, 0.75, 1.0, 0.5 + 0.3 * pulse))
+		_text(icon_c + Vector2(-40, 22), "?", HORIZONTAL_ALIGNMENT_CENTER, 80, 72, Color(0.85, 0.75, 1.0, 0.5 + 0.3 * pulse))
 
 func _draw_hero(p: Vector2, s: float, fighting: bool) -> void:
 	var hurt := run != null and run.hp < run.max_hp * 0.3
@@ -175,7 +178,7 @@ func _draw_monster(p: Vector2, m: Dictionary) -> void:
 	draw_rect(bar, Color(0, 0, 0, 0.75))
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(float(m["hp"]) / float(m["max"]), 0.0, 1.0), bar.size.y)), Color("e03040"))
 	draw_rect(bar, Color("ff8090"), false, 1.5)
-	draw_string(_font(), bar.position + Vector2(-40, -8), String(m["name"]), HORIZONTAL_ALIGNMENT_CENTER, bar.size.x + 80.0, 22, Color("ffd0d8"))
+	_text(bar.position + Vector2(-40, -8), String(m["name"]), HORIZONTAL_ALIGNMENT_CENTER, bar.size.x + 80.0, 22, Color("ffd0d8"))
 
 func _col(base: Color, flash: bool) -> Color:
 	return Color.WHITE if flash else base
@@ -287,10 +290,13 @@ func _draw_timing_bar() -> void:
 	draw_rect(crit, Color(1.0, 0.8, 0.2, 0.85))
 	var mx := BAR.position.x + marker * BAR.size.x
 	draw_rect(Rect2(mx - 4.0, BAR.position.y - 10.0, 8.0, BAR.size.y + 20.0), Color.WHITE)
-	draw_string(_font(), BAR.position + Vector2(0, -16), "Strike when the marker hits the gold", HORIZONTAL_ALIGNMENT_CENTER, BAR.size.x, 17, Color("e8d8ff"))
+	_text(BAR.position + Vector2(0, BAR.size.y + 30.0), "Strike when the marker hits the gold", HORIZONTAL_ALIGNMENT_CENTER, BAR.size.x, 17, Color("e8d8ff"))
 
 var _f: Font = null
 func _font() -> Font:
 	if _f == null:
-		_f = load("res://fonts/Tiny5-Regular.woff2")
+		_f = load("res://fonts/Nunito-ExtraBold.woff2")
 	return _f
+
+func _text(pos: Vector2, s: String, align: int, width: float, size: int, col: Color) -> void:
+	texts.append([pos, s, align, width, size, col])

@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://bfp04ub5cxi1y"
-path="res://.godot/imported/Tiny5-Regular.woff2-ad8b39b395df7e7f1084790c1483b827.fontdata"
+uid="uid://claeeq7e6dks7"
+path="res://.godot/imported/GrenzeGotisch-Bold.woff2-a211339f9d843ea5880e43d2c4e4a8fb.fontdata"
 
 [deps]
 
-source_file="res://fonts/Tiny5-Regular.woff2"
-dest_files=["res://.godot/imported/Tiny5-Regular.woff2-ad8b39b395df7e7f1084790c1483b827.fontdata"]
+source_file="res://fonts/GrenzeGotisch-Bold.woff2"
+dest_files=["res://.godot/imported/GrenzeGotisch-Bold.woff2-a211339f9d843ea5880e43d2c4e4a8fb.fontdata"]
 
 [params]
 
