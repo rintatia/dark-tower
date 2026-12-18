@@ -122,13 +122,18 @@ jobs:
           cp build/DarkTower.apk "build/DarkTower-v${VERSION}.apk"
           (cd build && sha256sum "DarkTower-v${VERSION}.apk" | tee "DarkTower-v${VERSION}.apk.sha256")
 
-      - name: Build engine test APK (blank project, same pipeline)
+      - name: Build diagnostic test APKs (A blank, B blank no-immersive, C systems)
         continue-on-error: true
         run: |
           mkdir -p build
-          ( godot --headless --path diagnostics/blank --import || true ) > build/engine-test-log.txt 2>&1
-          godot --headless --verbose --path diagnostics/blank --install-android-build-template --export-release "Android Release" "$PWD/build/DT-Engine-Test.apk" >> build/engine-test-log.txt 2>&1
-          test -s build/DT-Engine-Test.apk
+          : > build/diagnostics-log.txt
+          for d in blank blank_noimm; do
+            ( godot --headless --path diagnostics/$d --import || true ) >> build/diagnostics-log.txt 2>&1
+          done
+          godot --headless --path diagnostics/blank --install-android-build-template --export-release "Android Release" "$PWD/build/DT-Test-A-blank.apk" >> build/diagnostics-log.txt 2>&1 || true
+          godot --headless --path diagnostics/blank_noimm --install-android-build-template --export-release "Android Release" "$PWD/build/DT-Test-B-blank-noimmersive.apk" >> build/diagnostics-log.txt 2>&1 || true
+          godot --headless --path . --install-android-build-template --export-release "Android Diag" "$PWD/build/DT-Test-C-systems.apk" >> build/diagnostics-log.txt 2>&1 || true
+          ls -la build/
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -147,7 +152,7 @@ jobs:
         run: |
           SHA=$(cut -d' ' -f1 "build/DarkTower-v${VERSION}.apk.sha256")
           gh release delete latest --yes --cleanup-tag || true
-          gh release create "v${VERSION}" "build/DarkTower-v${VERSION}.apk" "build/DarkTower-v${VERSION}.apk.sha256" build/DarkTower.apk $( [ -f build/DT-Engine-Test.apk ] && echo build/DT-Engine-Test.apk ) $( ls build/*-log.txt 2>/dev/null ) \
+          gh release create "v${VERSION}" "build/DarkTower-v${VERSION}.apk" "build/DarkTower-v${VERSION}.apk.sha256" build/DarkTower.apk $( ls build/DT-Test-*.apk 2>/dev/null ) $( ls build/*-log.txt 2>/dev/null ) \
             --title "Dark Tower v${VERSION}" \
             --notes "Official release build v${VERSION} (commit ${GITHUB_SHA::7}, signing: ${SIGNING_MODE}). Release-signed, not debuggable, requests no Android permissions, no ads, no network access. SHA-256 of DarkTower-v${VERSION}.apk: ${SHA}. Always-latest link: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/DarkTower.apk" \
             --latest

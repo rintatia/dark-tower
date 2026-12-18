@@ -5,6 +5,7 @@ config_version=5
 config/name="Dark Tower"
 config/description="Build a dark tower: vampire suites, grimoire shops, crypts, farms, hunts and alchemy."
 run/main_scene="res://scenes/boot.tscn"
+run/main_scene.diag="res://scenes/diag.tscn"
 config/icon="res://icon.svg"
 boot_splash/bg_color=Color(0.03, 0.01, 0.05, 1)
 boot_splash/show_image=false
