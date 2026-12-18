@@ -27,25 +27,16 @@ func _ready() -> void:
 	font = load("res://fonts/Nunito-ExtraBold.woff2")
 	title_font = load("res://fonts/GrenzeGotisch-Bold.woff2")
 	tip = TIPS[randi() % TIPS.size()]
-	ResourceLoader.load_threaded_request(MAIN)
 
 func _process(delta: float) -> void:
 	t += delta
-	var arr: Array = []
-	var status := ResourceLoader.load_threaded_get_status(MAIN, arr)
-	var real := 1.0 if status == ResourceLoader.THREAD_LOAD_LOADED else (float(arr[0]) if arr.size() > 0 else 0.0)
-	progress = minf(real, t / MIN_TIME)
+	progress = minf(1.0, t / MIN_TIME)
 	queue_redraw()
-	if not _done and status == ResourceLoader.THREAD_LOAD_LOADED and t >= MIN_TIME:
+	if not _done and t >= MIN_TIME:
 		_done = true
-		var scene: PackedScene = ResourceLoader.load_threaded_get(MAIN)
 		var tw := create_tween()
 		tw.tween_property(self, "modulate:a", 0.0, 0.35)
-		tw.tween_callback(func() -> void: get_tree().change_scene_to_packed(scene))
-	elif status == ResourceLoader.THREAD_LOAD_FAILED or status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-		if not _done:
-			_done = true
-			get_tree().change_scene_to_file(MAIN)
+		tw.tween_callback(func() -> void: get_tree().change_scene_to_file(MAIN))
 
 func _px(x: float, y: float, w: float, h: float, c: Color) -> void:
 	draw_rect(Rect2(floorf(x / PX) * PX, floorf(y / PX) * PX, ceilf(w / PX) * PX, ceilf(h / PX) * PX), c)

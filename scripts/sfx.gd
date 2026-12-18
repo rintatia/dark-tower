@@ -9,6 +9,9 @@ var _ambient: AudioStreamPlayer
 var muted: bool = false
 
 func _ready() -> void:
+	_build.call_deferred()
+
+func _build() -> void:
 	_sounds["click"] = _make(0.05, func(tt: float) -> float: return sin(tt * TAU * 520.0) * (1.0 - tt / 0.05) * 0.4)
 	_sounds["build"] = _make(0.35, func(tt: float) -> float:
 		var e := exp(-tt * 9.0)
