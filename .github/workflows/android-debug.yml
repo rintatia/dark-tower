@@ -116,6 +116,14 @@ jobs:
           cp build/DarkTower.apk "build/DarkTower-v${VERSION}.apk"
           (cd build && sha256sum "DarkTower-v${VERSION}.apk" | tee "DarkTower-v${VERSION}.apk.sha256")
 
+      - name: Export OpenGL variant (fallback build for testing)
+        run: |
+          sed -i 's#renderer/rendering_method.mobile="mobile"#renderer/rendering_method.mobile="gl_compatibility"#' project.godot
+          godot --headless --path . --export-release "Android Release" "build/DarkTower-v${VERSION}-opengl.apk"
+          test -s "build/DarkTower-v${VERSION}-opengl.apk"
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify "build/DarkTower-v${VERSION}-opengl.apk"
+          git checkout project.godot
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -133,7 +141,7 @@ jobs:
         run: |
           SHA=$(cut -d' ' -f1 "build/DarkTower-v${VERSION}.apk.sha256")
           gh release delete latest --yes --cleanup-tag || true
-          gh release create "v${VERSION}" "build/DarkTower-v${VERSION}.apk" "build/DarkTower-v${VERSION}.apk.sha256" build/DarkTower.apk \
+          gh release create "v${VERSION}" "build/DarkTower-v${VERSION}.apk" "build/DarkTower-v${VERSION}.apk.sha256" "build/DarkTower-v${VERSION}-opengl.apk" build/DarkTower.apk \
             --title "Dark Tower v${VERSION}" \
             --notes "Official release build v${VERSION} (commit ${GITHUB_SHA::7}, signing: ${SIGNING_MODE}). Release-signed, not debuggable, requests no Android permissions, no ads, no network access. SHA-256 of DarkTower-v${VERSION}.apk: ${SHA}. Always-latest link: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/DarkTower.apk" \
             --latest
