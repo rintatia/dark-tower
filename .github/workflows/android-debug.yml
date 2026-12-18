@@ -11,6 +11,7 @@ on:
       - '**.res'
       - '**.json'
       - '**.svg'
+      - '**.woff2'
       - 'project.godot'
       - 'export_presets.cfg'
       - '.github/workflows/android-debug.yml'

@@ -3,8 +3,8 @@ config_version=5
 
 [application]
 config/name="Dark Tower"
-config/description="Bangun menara gelap: hunian vampir, toko grimoire, kripta, dan landmark terkutuk."
-run/main_scene="res://scenes/main.tscn"
+config/description="Build a dark tower: vampire suites, grimoire shops, crypts, farms, hunts and alchemy."
+run/main_scene="res://scenes/boot.tscn"
 config/icon="res://icon.svg"
 boot_splash/bg_color=Color(0.03, 0.01, 0.05, 1)
 boot_splash/show_image=false
@@ -29,5 +29,8 @@ pointing/emulate_mouse_from_touch=true
 textures/vram_compression/import_etc2_astc=true
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-anti_aliasing/quality/msaa_2d=1
+
 environment/defaults/default_clear_color=Color(0.03, 0.01, 0.05, 1)
+
+[gui]
+theme/custom_font="res://fonts/Tiny5-Regular.woff2"

@@ -1,54 +1,68 @@
 extends CanvasLayer
-## Dark Tower HUD: resource bar, quest strip, emergency alert, action bar and
-## modal panels (build menu, room info, lift, workers, quests, report).
+## Dark Tower HUD — compact pixel-art interface.
+## Top: level, currencies, utilities, three NPC quest cards.
+## Bottom: 10 icon buttons. Centre: modal panels for every system.
 
 const RoomPreview := preload("res://scripts/room_preview.gd")
 const DungeonView := preload("res://scripts/dungeon_view.gd")
+const WorldOverlay := preload("res://scripts/world_overlay.gd")
+const PixelFrame := preload("res://scripts/pixel_frame.gd")
+const FarmPlot := preload("res://scripts/farm_plot.gd")
 
-const C_BG := Color("120c16")
-const C_PANEL := Color("1c1422")
-const C_BORDER := Color("6a3a7a")
-const C_TEXT := Color("e8dcf0")
-const C_DIM := Color("a090b0")
-const C_GOLD := Color("ffcc40")
-const C_RED := Color("e03040")
-const C_GREEN := Color("70d080")
+const C_TEXT := Color("f0e6ff")
+const C_DIM := Color("a898b8")
+const C_GOLD := Color("ffd84a")
+const C_RED := Color("ff5060")
+const C_GREEN := Color("7ae08a")
+const C_SHARD := Color("7affd0")
+const C_MANA := Color("6ab0ff")
+const C_BLOOD := Color("ff6070")
 
 const CAT_NAMES := {
-	"dwelling": "Hunian", "commerce": "Toko & Usaha", "leisure": "Hiburan",
-	"utility": "Utilitas Bawah Tanah", "landmark": "Landmark",
+	"dwelling": "Dwellings", "commerce": "Shops", "leisure": "Leisure",
+	"utility": "Crypt Utilities", "landmark": "Landmarks",
 }
 
 @export var tower_path: NodePath
 var tower: Node2D
-
 var root: Control
+var overlay: Control
+var dungeon: Control = null
+
+var lbl_level: Label
+var xp_bar: ProgressBar
 var lbl_gold: Label
 var lbl_shards: Label
 var lbl_torch: Label
-var dungeon: Control = null
-var lbl_rating: Label
 var lbl_mana: Label
 var lbl_blood: Label
 var lbl_res: Label
 var lbl_income: Label
-var lbl_time: Label
-var lbl_quest: Label
-var quest_bar: ProgressBar
+var lbl_workers: Label
+var quest_cards: Array = []
 var btn_emergency: Button
 var btn_floor: Button
 var btn_dig: Button
 var toast_lbl: Label
 var modal_dim: ColorRect
 var modal: PanelContainer
+var modal_icon: TextureRect
 var modal_title: Label
 var modal_body: VBoxContainer
 var modal_scroll: ScrollContainer
+
 var _modal_kind: String = ""
 var _modal_arg: Variant = null
 var _toast_time: float = 0.0
 var _refresh_acc: float = 0.0
 var _toast_queue: Array[String] = []
+var _build_filter: String = "all"
+var _bag_filter: String = "all"
+var _rooms_filter: String = "all"
+var _cauldron: Array = ["", ""]
+var _cauldron_pick: int = -1
+var _last_craft: Dictionary = {}
+var _queue_popups: Array = []
 
 func _ready() -> void:
 	tower = get_node(tower_path)
@@ -57,10 +71,13 @@ func _ready() -> void:
 	Game.toast.connect(_on_toast)
 	Game.emergency_started.connect(func(_k: String) -> void: Sfx.play("alarm"))
 	Game.job_finished.connect(func(_k: String, _l: int) -> void: Sfx.play("done"))
+	Game.level_up.connect(_on_level_up)
+	Game.quest_completed.connect(_on_quest_completed)
+	Game.item_gained.connect(func(id: String, n: int) -> void: _on_toast("+%d %s" % [n, String(Game.item_def(id).get("name", id))]))
 	tower.slot_tapped.connect(_on_slot_tapped)
 	tower.lift_tapped.connect(func() -> void: _open("lift"))
-	tower.sky_tapped.connect(func() -> void: _confirm_floor())
-	tower.crypt_dig_tapped.connect(func() -> void: _confirm_dig())
+	tower.sky_tapped.connect(_confirm_floor)
+	tower.crypt_dig_tapped.connect(_confirm_dig)
 	_refresh()
 	if not Game.offline_report.is_empty():
 		_open("offline")
@@ -72,253 +89,367 @@ func _process(delta: float) -> void:
 		if _toast_time <= 0.0:
 			_next_toast()
 	_refresh_acc += delta
-	if _refresh_acc >= 1.0 and modal.visible:
+	if _refresh_acc >= 1.0:
 		_refresh_acc = 0.0
-		if _modal_kind in ["room", "workers", "report", "quests", "lift"]:
+		if modal.visible and _modal_kind in ["room", "workers", "report", "quests", "lift", "farm", "market"]:
 			_render_modal()
+	if not modal.visible and dungeon == null and not _queue_popups.is_empty():
+		var p: Array = _queue_popups.pop_front()
+		_open(String(p[0]), p[1])
 
-# ------------------------------------------------------------------ theme
-func _style(bg: Color, border: Color, radius: int = 10, bw: int = 2) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(bw)
-	sb.set_corner_radius_all(radius)
-	sb.content_margin_left = 10
-	sb.content_margin_right = 10
-	sb.content_margin_top = 6
-	sb.content_margin_bottom = 6
-	return sb
+# ------------------------------------------------------------------ style
+func _box(fill: String, light: String, dark: String, margin: int = 8) -> StyleBoxTexture:
+	return PixelUI.box(Color(fill), Color(light), Color(dark), Color("0c0810"), margin)
 
 func _make_theme() -> Theme:
 	var th := Theme.new()
-	th.default_font_size = 20
+	th.default_font = load("res://fonts/Tiny5-Regular.woff2")
+	th.default_font_size = 18
 	th.set_color("font_color", "Label", C_TEXT)
-	th.set_stylebox("normal", "Button", _style(Color("2a1a34"), C_BORDER))
-	th.set_stylebox("hover", "Button", _style(Color("3a2448"), Color("a060c0")))
-	th.set_stylebox("pressed", "Button", _style(Color("4a2458"), Color("d090ff")))
-	th.set_stylebox("disabled", "Button", _style(Color("1a141e"), Color("3a3040")))
+	th.set_color("font_outline_color", "Label", Color("0c0810"))
+	th.set_constant("outline_size", "Label", 4)
+	th.set_stylebox("normal", "Button", _box("3a2448", "6a4a80", "22142c"))
+	th.set_stylebox("hover", "Button", _box("4a2e5c", "8a62a4", "2a1838"))
+	th.set_stylebox("pressed", "Button", _box("22142c", "22142c", "4a2e5c"))
+	th.set_stylebox("disabled", "Button", _box("1e1824", "2c2434", "141018"))
 	th.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	th.set_color("font_color", "Button", C_TEXT)
+	th.set_color("font_hover_color", "Button", Color.WHITE)
+	th.set_color("font_pressed_color", "Button", C_GOLD)
 	th.set_color("font_disabled_color", "Button", Color("6a6070"))
-	th.set_stylebox("panel", "PanelContainer", _style(C_PANEL, C_BORDER, 14, 3))
-	th.set_stylebox("background", "ProgressBar", _style(Color("0a070c"), Color("3a2a44"), 6, 1))
-	th.set_stylebox("fill", "ProgressBar", _style(Color("9a4ad0"), Color("c080ff"), 6, 1))
+	th.set_color("font_outline_color", "Button", Color("0c0810"))
+	th.set_constant("outline_size", "Button", 4)
+	th.set_constant("icon_max_width", "Button", 30)
+	th.set_stylebox("panel", "PanelContainer", _box("1a1220", "3a2a48", "0e0a12", 12))
+	th.set_stylebox("background", "ProgressBar", _box("0e0a12", "0e0a12", "1e1624", 0))
+	th.set_stylebox("fill", "ProgressBar", _box("9a4ad0", "d090ff", "5a2a8a", 0))
+	th.set_stylebox("panel", "TooltipPanel", _box("1a1220", "3a2a48", "0e0a12"))
+	var vs := StyleBoxFlat.new()
+	vs.bg_color = Color("6a4a80")
+	th.set_stylebox("grabber", "VScrollBar", vs)
+	th.set_stylebox("grabber_highlight", "VScrollBar", vs)
+	var vsb := StyleBoxFlat.new()
+	vsb.bg_color = Color("120c16")
+	vsb.content_margin_left = 6
+	th.set_stylebox("scroll", "VScrollBar", vsb)
 	return th
 
-func _label(text: String, size: int = 20, col: Color = C_TEXT) -> Label:
+func _green(b: Button) -> Button:
+	b.add_theme_stylebox_override("normal", _box("3a8a3a", "7ad06a", "1e4a1e"))
+	b.add_theme_stylebox_override("hover", _box("4a9a4a", "8ae07a", "2a5a2a"))
+	b.add_theme_stylebox_override("pressed", _box("1e4a1e", "1e4a1e", "3a8a3a"))
+	return b
+
+func _label(text: String, size: int = 18, col: Color = C_TEXT) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", col)
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	l.add_theme_constant_override("outline_size", 4)
 	return l
 
-func _button(text: String, cb: Callable, size: int = 20) -> Button:
+func _wrap(text: String, size: int = 16, col: Color = C_DIM) -> Label:
+	var l := _label(text, size, col)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return l
+
+func _button(text: String, cb: Callable, size: int = 18, icon_name: String = "") -> Button:
 	var b := Button.new()
 	b.text = text
 	b.add_theme_font_size_override("font_size", size)
+	b.focus_mode = Control.FOCUS_NONE
+	if icon_name != "":
+		b.icon = PixelUI.icon_texture(icon_name, 3)
 	b.pressed.connect(func() -> void:
 		Sfx.play("click")
 		cb.call())
 	return b
 
+func _icon_rect(name: String, px: int = 2) -> TextureRect:
+	var tr := TextureRect.new()
+	tr.texture = PixelUI.icon_texture(name, px)
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tr.custom_minimum_size = Vector2(10 * px, 10 * px)
+	return tr
+
+func _stat_chip(icon_name: String, col: Color, size: int, px: int = 2) -> Label:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 4)
+	h.add_child(_icon_rect(icon_name, px))
+	var l := _label("", size, col)
+	h.add_child(l)
+	l.set_meta("chip", h)
+	return l
+
+func _preview(id: String, size: Vector2) -> Control:
+	var p: Control = RoomPreview.new()
+	p.set("room_id", id)
+	var frame: SubViewportContainer = PixelFrame.new()
+	frame.setup(p, size)
+	return frame
+
 # ------------------------------------------------------------------ layout
 func _build_ui() -> void:
 	root = Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	root.theme = _make_theme()
 	add_child(root)
+	overlay = WorldOverlay.new()
+	overlay.tower = tower
+	root.add_child(overlay)
 
-	# --- top resource bar
+	# --- top bar
 	var top := PanelContainer.new()
-	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.offset_left = 8
-	top.offset_right = -8
-	top.offset_top = 8
-	top.add_theme_stylebox_override("panel", _style(Color(0.07, 0.04, 0.09, 0.92), C_BORDER, 14, 2))
+	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top.offset_left = 6
+	top.offset_right = -6
+	top.offset_top = 6
+	top.add_theme_stylebox_override("panel", _box("140e1a", "34264a", "0a070c", 8))
 	root.add_child(top)
 	var tv := VBoxContainer.new()
-	tv.add_theme_constant_override("separation", 2)
+	tv.add_theme_constant_override("separation", 4)
 	top.add_child(tv)
 	var row1 := HBoxContainer.new()
-	row1.add_theme_constant_override("separation", 14)
+	row1.add_theme_constant_override("separation", 12)
 	tv.add_child(row1)
-	lbl_gold = _label("", 26, C_GOLD)
-	lbl_shards = _label("", 22, Color("7affd0"))
-	lbl_torch = _label("", 20, Color("ffb060"))
-	lbl_rating = _label("", 22, C_GOLD)
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lbl_time = _label("", 18, C_DIM)
-	row1.add_child(lbl_gold)
-	row1.add_child(lbl_shards)
-	row1.add_child(lbl_torch)
-	row1.add_child(sp)
-	row1.add_child(lbl_time)
-	row1.add_child(lbl_rating)
+	var lvl_box := VBoxContainer.new()
+	lvl_box.add_theme_constant_override("separation", 0)
+	var lvl_row := HBoxContainer.new()
+	lvl_row.add_theme_constant_override("separation", 2)
+	lvl_row.add_child(_icon_rect("star", 3))
+	lbl_level = _label("", 24, C_GOLD)
+	lvl_row.add_child(lbl_level)
+	lvl_box.add_child(lvl_row)
+	xp_bar = ProgressBar.new()
+	xp_bar.custom_minimum_size = Vector2(84, 8)
+	xp_bar.show_percentage = false
+	lvl_box.add_child(xp_bar)
+	row1.add_child(lvl_box)
+	lbl_gold = _stat_chip("coin", C_GOLD, 24, 3)
+	lbl_shards = _stat_chip("shard", C_SHARD, 22, 3)
+	lbl_torch = _stat_chip("torch", Color("ffb060"), 22, 3)
+	for l in [lbl_gold, lbl_shards, lbl_torch]:
+		row1.add_child((l as Label).get_meta("chip"))
 	var row2 := HBoxContainer.new()
-	row2.add_theme_constant_override("separation", 14)
+	row2.add_theme_constant_override("separation", 12)
 	tv.add_child(row2)
-	lbl_mana = _label("", 17, Color("6ab0ff"))
-	lbl_blood = _label("", 17, Color("ff5060"))
-	lbl_res = _label("", 17, C_TEXT)
-	lbl_income = _label("", 17, C_GREEN)
-	for l in [lbl_mana, lbl_blood, lbl_res, lbl_income]:
-		row2.add_child(l)
+	lbl_mana = _stat_chip("mana", C_MANA, 17)
+	lbl_blood = _stat_chip("blood", C_BLOOD, 17)
+	lbl_res = _stat_chip("person", C_TEXT, 17)
+	lbl_income = _stat_chip("coin", C_GREEN, 17)
+	lbl_workers = _stat_chip("gargoyle", C_DIM, 17)
+	for l in [lbl_mana, lbl_blood, lbl_res, lbl_income, lbl_workers]:
+		row2.add_child((l as Label).get_meta("chip"))
 	var qrow := HBoxContainer.new()
+	qrow.add_theme_constant_override("separation", 6)
 	tv.add_child(qrow)
-	lbl_quest = _label("", 16, Color("d8c0ff"))
-	lbl_quest.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lbl_quest.clip_text = true
-	qrow.add_child(lbl_quest)
-	quest_bar = ProgressBar.new()
-	quest_bar.custom_minimum_size = Vector2(120, 14)
-	quest_bar.show_percentage = false
-	quest_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	qrow.add_child(quest_bar)
-	var qbtn := Button.new()
-	qbtn.flat = true
-	qbtn.set_anchors_preset(Control.PRESET_FULL_RECT)
-	qbtn.pressed.connect(func() -> void: _open("quests"))
-	qrow.add_child(qbtn)
+	for i in range(Game.ACTIVE_QUESTS):
+		var card := _quest_card(i)
+		qrow.add_child(card)
+		quest_cards.append(card)
 
 	# --- emergency alert
-	btn_emergency = _button("", _on_emergency_pressed, 20)
-	btn_emergency.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	btn_emergency.offset_top = 150
-	btn_emergency.offset_left = 40
-	btn_emergency.offset_right = -40
-	btn_emergency.offset_bottom = 200
-	btn_emergency.add_theme_stylebox_override("normal", _style(Color("6a0a14"), Color("ff4050"), 12, 3))
-	btn_emergency.add_theme_stylebox_override("hover", _style(Color("8a1020"), Color("ff6070"), 12, 3))
+	btn_emergency = _button("", _on_emergency_pressed, 17, "skull")
+	btn_emergency.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	btn_emergency.offset_top = 196
+	btn_emergency.offset_left = 30
+	btn_emergency.offset_right = -30
+	btn_emergency.offset_bottom = 240
+	btn_emergency.add_theme_stylebox_override("normal", _box("6a0a14", "c02838", "3a040a"))
+	btn_emergency.add_theme_stylebox_override("hover", _box("8a1020", "e04050", "4a060e"))
 	btn_emergency.visible = false
 	root.add_child(btn_emergency)
 
-	# --- bottom action bar
+	# --- bottom bar
 	var bottom := PanelContainer.new()
-	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom.offset_left = 8
-	bottom.offset_right = -8
-	bottom.offset_bottom = -10
-	bottom.offset_top = -150
-	bottom.add_theme_stylebox_override("panel", _style(Color(0.07, 0.04, 0.09, 0.92), C_BORDER, 14, 2))
+	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	bottom.offset_left = 6
+	bottom.offset_right = -6
+	bottom.offset_bottom = -6
+	bottom.offset_top = -158
+	bottom.add_theme_stylebox_override("panel", _box("140e1a", "34264a", "0a070c", 8))
 	root.add_child(bottom)
 	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
 	bottom.add_child(grid)
-	btn_floor = _button("", _confirm_floor, 18)
-	btn_dig = _button("", _confirm_dig, 18)
-	var buttons := [
+	btn_floor = _nav("Floor+", "hammer", _confirm_floor)
+	btn_dig = _nav("Dig", "shovel", _confirm_dig)
+	var navs := [
 		btn_floor, btn_dig,
-		_button("Dungeon", open_dungeon, 18),
-		_button("Gargoyle", func() -> void: _open("workers"), 18),
-		_button("Lift Tulang", func() -> void: _open("lift"), 18),
-		_button("Misi", func() -> void: _open("quests"), 18),
-		_button("Laporan", func() -> void: _open("report"), 18),
-		_button("Suara", func() -> void:
-			Sfx.set_muted(not Sfx.muted)
-			Game.toast.emit("Suara %s" % ("mati" if Sfx.muted else "nyala")), 18),
+		_nav("Rooms", "scroll", func() -> void: _open("rooms")),
+		_nav("Hunt", "sword", open_dungeon),
+		_nav("Farm", "sprout", func() -> void: _open("farm")),
+		_nav("Brew", "cauldron", func() -> void: _open("cauldron")),
+		_nav("Bag", "bag", func() -> void: _open("bag")),
+		_nav("Market", "market", func() -> void: _open("market")),
+		_nav("Zoom", "zoom", func() -> void: tower.toggle_zoom()),
+		_nav("Menu", "menu", func() -> void: _open("menu")),
 	]
-	for b in buttons:
-		var bb: Button = b
-		bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bb.custom_minimum_size = Vector2(0, 58)
-		grid.add_child(bb)
+	for b in navs:
+		grid.add_child(b)
 
 	# --- toast
-	toast_lbl = _label("", 22, Color("fff0d0"))
-	toast_lbl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	toast_lbl = _label("", 20, Color("fff0d0"))
+	toast_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	toast_lbl.offset_left = -330
 	toast_lbl.offset_right = 330
-	toast_lbl.offset_top = -230
-	toast_lbl.offset_bottom = -170
+	toast_lbl.offset_top = -215
+	toast_lbl.offset_bottom = -160
 	toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_lbl.modulate.a = 0.0
 	root.add_child(toast_lbl)
 
 	# --- modal
 	modal_dim = ColorRect.new()
-	modal_dim.color = Color(0, 0, 0, 0.6)
-	modal_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	modal_dim.color = Color(0.02, 0.0, 0.04, 0.7)
+	modal_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	modal_dim.visible = false
 	modal_dim.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
 			_close())
 	root.add_child(modal_dim)
 	modal = PanelContainer.new()
-	modal.set_anchors_preset(Control.PRESET_FULL_RECT)
-	modal.offset_left = 22
-	modal.offset_right = -22
-	modal.offset_top = 170
-	modal.offset_bottom = -170
+	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	modal.visible = false
 	root.add_child(modal)
 	var mv := VBoxContainer.new()
-	mv.add_theme_constant_override("separation", 10)
+	mv.add_theme_constant_override("separation", 8)
 	modal.add_child(mv)
 	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
 	mv.add_child(head)
-	modal_title = _label("", 26, Color("f0d8ff"))
+	modal_icon = _icon_rect("skull", 3)
+	head.add_child(modal_icon)
+	modal_title = _label("", 24, Color("f0d8ff"))
 	modal_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	modal_title.clip_text = true
 	head.add_child(modal_title)
-	var close := _button("Tutup", _close, 18)
-	head.add_child(close)
-	var sep := HSeparator.new()
-	mv.add_child(sep)
+	var x := _button("X", _close, 20)
+	x.add_theme_stylebox_override("normal", _box("a02030", "e05060", "5a0a14"))
+	head.add_child(x)
 	modal_scroll = ScrollContainer.new()
 	modal_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	modal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	mv.add_child(modal_scroll)
 	modal_body = VBoxContainer.new()
 	modal_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	modal_body.add_theme_constant_override("separation", 10)
+	modal_body.add_theme_constant_override("separation", 8)
 	modal_scroll.add_child(modal_body)
+
+func _nav(text: String, icon_name: String, cb: Callable) -> Button:
+	var b := _button(text, cb, 13, icon_name)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, 66)
+	b.add_theme_constant_override("h_separation", 0)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		var sb: StyleBoxTexture = (root.theme.get_stylebox(st, "Button") as StyleBoxTexture).duplicate()
+		sb.content_margin_top = 4
+		sb.content_margin_bottom = 4
+		b.add_theme_stylebox_override(st, sb)
+	return b
+
+func _quest_card(i: int) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, 64)
+	b.add_theme_stylebox_override("normal", _box("221830", "463460", "120c18", 6))
+	b.add_theme_stylebox_override("hover", _box("2c2040", "5a4478", "160e1e", 6))
+	b.add_theme_stylebox_override("pressed", _box("160e1e", "160e1e", "2c2040", 6))
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 7
+	v.offset_right = -7
+	v.offset_top = 5
+	v.offset_bottom = -5
+	v.add_theme_constant_override("separation", 1)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var who := _label("", 12, C_DIM)
+	who.clip_text = true
+	var what := _label("", 14, C_TEXT)
+	what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	what.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	what.max_lines_visible = 2
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(0, 6)
+	bar.show_percentage = false
+	for c in [who, what, bar]:
+		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(c)
+	b.add_child(v)
+	b.set_meta("who", who)
+	b.set_meta("what", what)
+	b.set_meta("bar", bar)
+	b.pressed.connect(func() -> void:
+		Sfx.play("click")
+		_open("quests", i))
+	return b
 
 # ------------------------------------------------------------------ refresh
 func _fmt(v: float) -> String:
+	if v >= 1_000_000_000.0:
+		return "%.2fB" % (v / 1_000_000_000.0)
 	if v >= 1_000_000.0:
-		return "%.2fJt" % (v / 1_000_000.0)
+		return "%.2fM" % (v / 1_000_000.0)
 	if v >= 10_000.0:
-		return "%.1frb" % (v / 1000.0)
+		return "%.1fK" % (v / 1000.0)
 	return str(int(v))
-
-func _refresh() -> void:
-	lbl_gold.text = "Emas %s" % _fmt(Game.gold)
-	lbl_shards.text = "Jiwa %d" % Game.shards
-	lbl_torch.text = "Obor %d/%d" % [Game.torches, Game.max_torches()]
-	lbl_rating.text = "★".repeat(Game.rating) + "☆".repeat(5 - Game.rating)
-	lbl_time.text = "Malam" if Game.is_night() else "Senja"
-	lbl_mana.text = "Mana %d/%d" % [int(Game.mana_supply), int(Game.mana_demand)]
-	lbl_mana.add_theme_color_override("font_color", Color("6ab0ff") if Game.mana_supply >= Game.mana_demand else C_RED)
-	lbl_blood.text = "Darah %d/%d" % [int(Game.blood_supply), int(Game.blood_demand)]
-	lbl_blood.add_theme_color_override("font_color", Color("ff7080") if Game.blood_supply >= Game.blood_demand else C_RED)
-	lbl_res.text = "Penghuni %d" % Game.residents
-	lbl_income.text = "+%s/dtk" % _fmt_rate(Game.income_rate)
-	var q := Game.current_quest()
-	lbl_quest.text = "Misi: %s" % String(q["text"])
-	quest_bar.max_value = float(q["target"])
-	quest_bar.value = minf(Game.quest_progress(q), float(q["target"]))
-	btn_floor.text = "Lantai +\n%s" % _fmt(float(Game.floor_cost()))
-	btn_dig.text = "Gali\n%s" % _fmt(float(Game.crypt_cost()))
-	var ems := Game.active_emergencies()
-	btn_emergency.visible = ems.size() > 0
-	if ems.size() > 0:
-		var r: Dictionary = Game.rooms[ems[0]]
-		btn_emergency.text = "⚠ %s di %s — %ds  (Tangani %d emas)" % [String(Game.EMERGENCIES[String(r["em"])]), Game.floor_label(int(r["level"])), int(ceil(float(r["em_left"]))), Game.respond_cost(r)]
 
 func _fmt_rate(v: float) -> String:
 	return "%.1f" % v if v < 100.0 else _fmt(v)
 
+func _refresh() -> void:
+	lbl_level.text = str(Game.tower_level)
+	xp_bar.max_value = DarkContent.xp_needed(Game.tower_level)
+	xp_bar.value = Game.xp
+	lbl_gold.text = _fmt(Game.gold)
+	lbl_shards.text = str(Game.shards)
+	lbl_torch.text = "%d/%d" % [Game.torches, Game.max_torches()]
+	lbl_mana.text = "%d/%d" % [int(Game.mana_supply), int(Game.mana_demand)]
+	lbl_mana.add_theme_color_override("font_color", C_MANA if Game.mana_supply >= Game.mana_demand else C_RED)
+	lbl_blood.text = "%d/%d" % [int(Game.blood_supply), int(Game.blood_demand)]
+	lbl_blood.add_theme_color_override("font_color", C_BLOOD if Game.blood_supply >= Game.blood_demand else C_RED)
+	lbl_res.text = str(Game.residents)
+	lbl_income.text = "+%s/s" % _fmt_rate(Game.income_rate)
+	var busy := mini(Game.jobs.size(), Game.total_workers())
+	lbl_workers.text = "%d/%d" % [Game.total_workers() - busy, Game.total_workers()]
+	for i in range(quest_cards.size()):
+		var card: Button = quest_cards[i]
+		if i >= Game.quests.size():
+			card.visible = false
+			continue
+		card.visible = true
+		var q: Dictionary = Game.quests[i]
+		var n := QuestGen.npc(String(q["npc"]))
+		var who: Label = card.get_meta("who")
+		who.text = String(n["name"])
+		who.add_theme_color_override("font_color", Color(String(n["color"])))
+		(card.get_meta("what") as Label).text = String(q["text"])
+		var bar: ProgressBar = card.get_meta("bar")
+		bar.max_value = float(q["target"])
+		bar.value = clampf(Game.quest_progress(q), 0.0, float(q["target"]))
+	btn_floor.text = "Floor %s" % _fmt(float(Game.floor_cost()))
+	btn_dig.text = "Dig %s" % _fmt(float(Game.crypt_cost()))
+	var ems := Game.active_emergencies()
+	btn_emergency.visible = ems.size() > 0 and dungeon == null
+	if ems.size() > 0:
+		var r: Dictionary = Game.rooms[ems[0]]
+		btn_emergency.text = "%s on %s  %ds  (fix: %d gold)" % [String(Game.EMERGENCIES[String(r["em"])]), Game.floor_label(int(r["level"])), int(ceil(float(r["em_left"]))), Game.respond_cost(r)]
+
 func _on_toast(msg: String) -> void:
 	_toast_queue.append(msg)
-	if msg.begins_with("Emas tidak") or msg.begins_with("Pecahan Jiwa tidak"):
+	if _toast_queue.size() > 4:
+		_toast_queue.pop_front()
+	if msg.begins_with("Not enough"):
 		Sfx.play("error")
 	if _toast_time <= 0.0:
 		_next_toast()
@@ -328,8 +459,16 @@ func _next_toast() -> void:
 		toast_lbl.modulate.a = 0.0
 		return
 	toast_lbl.text = _toast_queue.pop_front()
-	_toast_time = 2.4
+	_toast_time = 2.2
 	toast_lbl.modulate.a = 1.0
+
+func _on_level_up(level: int, unlocked: Array) -> void:
+	Sfx.play("done")
+	_queue_popups.append(["levelup", {"level": level, "unlocked": unlocked}])
+
+func _on_quest_completed(q: Dictionary) -> void:
+	Sfx.play("coin")
+	_queue_popups.append(["quest_done", q])
 
 # ------------------------------------------------------------------ actions
 func open_dungeon() -> void:
@@ -370,16 +509,39 @@ func _on_slot_tapped(level: int, slot: int) -> void:
 	else:
 		_open("room", k)
 
+const MODAL_ICONS := {
+	"build": "hammer", "room": "scroll", "lift": "lift", "workers": "gargoyle", "quests": "scroll",
+	"report": "star", "offline": "coin", "reset": "skull", "bag": "bag", "item": "bag",
+	"cauldron": "cauldron", "pick": "bag", "farm": "sprout", "seed": "seed", "market": "market",
+	"collection": "book", "menu": "menu", "levelup": "star", "quest_done": "scroll", "crafted": "cauldron",
+	"rooms": "scroll",
+}
+const COMPACT := ["offline", "reset", "lift", "levelup", "quest_done", "crafted", "menu", "item"]
+
 func _open(kind: String, arg: Variant = null) -> void:
 	_modal_kind = kind
 	_modal_arg = arg
 	modal.visible = true
 	modal_dim.visible = true
-	var compact := kind in ["offline", "reset", "lift"]
-	modal.offset_top = 380 if compact else 170
-	modal.offset_bottom = -380 if compact else -170
+	var compact := kind in COMPACT
+	modal.offset_left = 18
+	modal.offset_right = -18
+	modal.offset_top = 300 if compact else 196
+	modal.offset_bottom = -300 if compact else -160
+	modal_icon.texture = PixelUI.icon_texture(String(MODAL_ICONS.get(kind, "skull")), 3)
 	_render_modal()
 	modal_scroll.scroll_vertical = 0
+	if compact:
+		_fit_compact.call_deferred()
+
+## Shrinks short dialogs to their content and centres them.
+func _fit_compact() -> void:
+	var h := root.size.y
+	var body := modal_body.get_combined_minimum_size().y
+	var total := body + 96.0
+	var top := clampf((h - total) * 0.5, 196.0, h * 0.5)
+	modal.offset_top = top
+	modal.offset_bottom = -maxf(160.0, h - top - total)
 
 func _close() -> void:
 	modal.visible = false
@@ -389,6 +551,7 @@ func _close() -> void:
 
 func _clear_body() -> void:
 	for c in modal_body.get_children():
+		modal_body.remove_child(c)
 		c.queue_free()
 
 func _render_modal() -> void:
@@ -397,277 +560,820 @@ func _render_modal() -> void:
 	match _modal_kind:
 		"build": _render_build(_modal_arg)
 		"room": _render_room(String(_modal_arg))
+		"rooms": _render_rooms()
 		"lift": _render_lift()
 		"workers": _render_workers()
 		"quests": _render_quests()
 		"report": _render_report()
 		"offline": _render_offline()
 		"reset": _render_reset()
+		"menu": _render_menu()
+		"bag": _render_bag()
+		"item": _render_item(String(_modal_arg))
+		"cauldron": _render_cauldron()
+		"pick": _render_pick()
+		"crafted": _render_crafted()
+		"farm": _render_farm()
+		"seed": _render_seed_pick(int(_modal_arg))
+		"market": _render_market()
+		"collection": _render_collection()
+		"levelup": _render_levelup(_modal_arg)
+		"quest_done": _render_quest_done(_modal_arg)
 	modal_scroll.set_deferred("scroll_vertical", keep_scroll)
 
-# ------------------------------------------------------------------ panels
-func _render_build(cell: Vector2i) -> void:
-	var level := cell.x
-	var slot := cell.y
-	modal_title.text = "Bangun di %s, slot %d" % [Game.floor_label(level), slot + 1]
-	var cats := ["dwelling", "commerce", "leisure", "landmark"] if level > 0 else ["utility", "dwelling", "commerce", "leisure", "landmark"]
-	for cat in cats:
-		var entries: Array[String] = []
-		for id in Game.room_order:
-			var d := Game.room_def(id)
-			if String(d["cat"]) != cat:
-				continue
-			var zone := String(d.get("zone", "above"))
-			if (zone == "above" and level < 0) or (zone == "below" and level > 0):
-				continue
-			entries.append(id)
-		if entries.is_empty():
-			continue
-		modal_body.add_child(_label(String(CAT_NAMES[cat]), 22, Color("c090ff")))
-		for id in entries:
-			modal_body.add_child(_build_entry(id, level, slot))
+func _row(children: Array, sep: int = 8) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", sep)
+	for c in children:
+		h.add_child(c)
+	return h
 
-func _build_entry(id: String, level: int, slot: int) -> Control:
-	var d := Game.room_def(id)
-	var err := Game.can_place(id, level, slot)
+func _card(accent: Color) -> Array:
 	var box := PanelContainer.new()
-	box.add_theme_stylebox_override("panel", _style(Color("150e1a"), Color(String(d.get("accent", "#888"))).darkened(0.3), 10, 2))
+	box.add_theme_stylebox_override("panel", _box("150e1a", accent.darkened(0.35).to_html(false), "0a070c", 8))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	box.add_child(h)
-	var prev: Control = RoomPreview.new()
-	prev.set("room_id", id)
-	prev.custom_minimum_size = Vector2(150, 105)
-	h.add_child(prev)
+	return [box, h]
+
+func _tabs(options: Array, current: String, cb: Callable) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 4)
+	for o in options:
+		var key := String(o[0])
+		var b := _button(String(o[1]), func() -> void: cb.call(key), 14)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if key == current:
+			b.add_theme_stylebox_override("normal", _box("6a3a8a", "a070c0", "3a1a50"))
+		h.add_child(b)
+	return h
+
+# ------------------------------------------------------------------ build
+func _render_build(cell: Vector2i) -> void:
+	var level := cell.x
+	var slot := cell.y
+	var free := 0
+	for s in range(slot, Game.SLOTS):
+		if Game.occupant(level, s) != "":
+			break
+		free += 1
+	modal_title.text = "Build on %s (%d free unit%s)" % [Game.floor_label(level), free, "s" if free > 1 else ""]
+	var tabs := [["all", "All"], ["dwelling", "Home"], ["commerce", "Shop"], ["leisure", "Fun"], ["landmark", "Mark"]]
+	if level < 0:
+		tabs = [["all", "All"], ["utility", "Supply"], ["dwelling", "Home"], ["commerce", "Shop"], ["landmark", "Mark"]]
+	modal_body.add_child(_tabs(tabs, _build_filter, func(k: String) -> void:
+		_build_filter = k
+		_render_modal()))
+	var ids: Array = []
+	for id in Game.room_order:
+		var d := Game.room_def(id)
+		var zone := String(d.get("zone", "above"))
+		if (zone == "above" and level < 0) or (zone == "below" and level > 0):
+			continue
+		if _build_filter != "all" and String(d["cat"]) != _build_filter:
+			continue
+		ids.append(id)
+	ids.sort_custom(func(a: String, b: String) -> bool:
+		var da := Game.room_def(a)
+		var db := Game.room_def(b)
+		if int(da.get("unlock", 1)) != int(db.get("unlock", 1)):
+			return int(da.get("unlock", 1)) < int(db.get("unlock", 1))
+		return float(da["cost"]) < float(db["cost"]))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	var shown := 0
+	var locked_shown := 0
+	var too_wide := 0
+	for id in ids:
+		if Game.is_unlocked(id):
+			if Game.room_width(id) > free:
+				too_wide += 1
+				continue
+			grid.add_child(_build_entry(id, level, slot))
+			shown += 1
+		elif locked_shown < 4:
+			grid.add_child(_build_entry(id, level, slot))
+			locked_shown += 1
+	modal_body.add_child(grid)
+	if too_wide > 0:
+		modal_body.add_child(_wrap("%d bigger buildings need more free units here." % too_wide, 14))
+	modal_body.add_child(_wrap("Reach higher Tower Levels to unlock more buildings. Brew Blueprints at the Cauldron for one-of-a-kind ones.", 14))
+
+func _build_entry(id: String, level: int, slot: int) -> Control:
+	var d := Game.room_def(id)
+	var unlocked := Game.is_unlocked(id)
+	var err := Game.can_place(id, level, slot)
+	var accent := Color(String(d.get("accent", "#888")))
+	var box := PanelContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_stylebox_override("panel", _box("1e1628", (accent if unlocked else Color("444")).darkened(0.35).to_html(false), "0a070c", 6))
 	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(v)
-	v.add_child(_label(String(d["name"]), 21, Color(String(d.get("accent", "#fff"))).lightened(0.3)))
-	var desc := _label(String(d["desc"]), 15, C_DIM)
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(desc)
-	v.add_child(_label(_stats_line(d), 15, C_TEXT))
-	var btn := _button("Bangun  %s emas" % _fmt(float(d["cost"])), func() -> void:
-		if Game.place_room(id, level, slot):
-			Sfx.play("build")
-			_close(), 17)
-	btn.disabled = err != ""
-	v.add_child(btn)
-	if err != "" and err != "Emas tidak cukup":
-		v.add_child(_label(err, 14, C_RED))
+	v.add_theme_constant_override("separation", 3)
+	box.add_child(v)
+	var prev := _preview(id, Vector2(0, 96))
+	if not unlocked:
+		prev.modulate = Color(0.3, 0.3, 0.35)
+	v.add_child(prev)
+	var w := Game.room_width(id)
+	var top_row := _row([_label("%ds" % int(d.get("time", 0)), 13, C_DIM), _label("[%s]" % "#".repeat(w), 13, C_GOLD)], 6)
+	v.add_child(top_row)
+	var title := String(d["name"])
+	if bool(d.get("blueprint", false)):
+		title = "* " + title
+	var tl := _label(title, 16, accent.lightened(0.35) if unlocked else C_DIM)
+	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(tl)
+	if unlocked:
+		var st := _wrap(_stats_line(d), 13, C_GREEN)
+		st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(st)
+		var btn := _green(_button(_fmt(float(d["cost"])), func() -> void:
+			if Game.place_room(id, level, slot):
+				Sfx.play("build")
+				_close(), 17, "coin"))
+		btn.disabled = err != ""
+		v.add_child(btn)
+	else:
+		var lk := _label("Tower Lv %d" % int(d.get("unlock", 1)), 15, C_GOLD)
+		lk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(lk)
+	box.tooltip_text = String(d["desc"])
 	return box
 
 func _stats_line(d: Dictionary) -> String:
 	var parts: Array[String] = []
 	var cat := String(d["cat"])
 	if cat == "dwelling":
-		parts.append("%d penghuni × %.1f sewa" % [int(d.get("residents", 0)), float(d.get("rent", 0))])
+		parts.append("%d tenants" % int(d.get("residents", 0)))
+		parts.append("%s rent" % _fmt_rate(float(d.get("rent", 0))))
 	if float(d.get("income", 0)) > 0.0:
-		parts.append("+%.1f emas/dtk" % float(d["income"]))
+		parts.append("+%s/s" % _fmt_rate(float(d["income"])))
 	if float(d.get("happy", 0)) > 0.0:
-		parts.append("+%d bahagia tetangga" % int(d["happy"]))
+		parts.append("+%d joy" % int(d["happy"]))
 	if float(d.get("mana_prod", 0)) > 0.0:
-		parts.append("+%d Mana" % int(d["mana_prod"]))
+		parts.append("+%d mana" % int(d["mana_prod"]))
 	if float(d.get("blood_prod", 0)) > 0.0:
-		parts.append("+%d Darah" % int(d["blood_prod"]))
+		parts.append("+%d blood" % int(d["blood_prod"]))
+	if float(d.get("workers", 0)) > 0.0:
+		parts.append("+1 worker")
 	if float(d.get("mana", 0)) > 0.0:
-		parts.append("-%d Mana" % int(d["mana"]))
+		parts.append("-%d mana" % int(d["mana"]))
 	if float(d.get("blood", 0)) > 0.0:
-		parts.append("-%d Darah" % int(d["blood"]))
-	parts.append("%ds" % int(d.get("time", 0)))
-	return "  ·  ".join(parts)
+		parts.append("-%d blood" % int(d["blood"]))
+	return " ".join(parts)
 
+# ------------------------------------------------------------------ rooms list
+func _render_rooms() -> void:
+	modal_title.text = "My Rooms"
+	var keys: Array = Game.rooms.keys()
+	var alerts := 0
+	for k in keys:
+		var r: Dictionary = Game.rooms[k]
+		if String(r["em"]) != "" or float(r["cond"]) < 40.0:
+			alerts += 1
+	var summary := _row([
+		_row([_icon_rect("scroll"), _label("%d rooms" % keys.size(), 16)], 4),
+		_row([_icon_rect("coin"), _label("+%s/min" % _fmt(Game.income_rate * 60.0), 16, C_GREEN)], 4),
+		_row([_icon_rect("skull"), _label("%d need help" % alerts, 16, C_RED if alerts > 0 else C_DIM)], 4),
+	], 18)
+	modal_body.add_child(summary)
+	modal_body.add_child(_tabs([["all", "All"], ["alerts", "Alerts"], ["dwelling", "Home"], ["commerce", "Shop"], ["leisure", "Fun"], ["utility", "Supply"]], _rooms_filter, func(k: String) -> void:
+		_rooms_filter = k
+		_render_modal()))
+	var upgradable: Array = []
+	var total := 0.0
+	for k in keys:
+		var r: Dictionary = Game.rooms[k]
+		if Game.is_finished(r) and int(r["lvl"]) < 3:
+			upgradable.append(k)
+			total += float(Game.upgrade_cost(r))
+	var all_btn := _button("UPGRADE ALL (%d)  %s" % [upgradable.size(), _fmt(total)], func() -> void:
+		var n := 0
+		upgradable.sort_custom(func(a: String, b: String) -> bool: return Game.upgrade_cost(Game.rooms[a]) < Game.upgrade_cost(Game.rooms[b]))
+		for k2 in upgradable:
+			if Game.rooms.has(k2) and Game.gold >= float(Game.upgrade_cost(Game.rooms[k2])) and Game.upgrade_room(String(k2)):
+				n += 1
+		if n > 0:
+			Sfx.play("build")
+			Game.toast.emit("%d upgrades started" % n)
+		_render_modal(), 17, "coin")
+	all_btn.add_theme_stylebox_override("normal", _box("2a5ab0", "6a9ae0", "14305a"))
+	all_btn.disabled = upgradable.is_empty()
+	modal_body.add_child(all_btn)
+	keys.sort_custom(func(a: String, b: String) -> bool:
+		var ra: Dictionary = Game.rooms[a]
+		var rb: Dictionary = Game.rooms[b]
+		return int(ra["level"]) > int(rb["level"]) if int(ra["level"]) != int(rb["level"]) else int(ra["slot"]) < int(rb["slot"]))
+	for k in keys:
+		var r: Dictionary = Game.rooms[k]
+		var d := Game.room_def(String(r["id"]))
+		var cat := String(d["cat"])
+		if _rooms_filter == "alerts" and not (String(r["em"]) != "" or float(r["cond"]) < 40.0):
+			continue
+		if _rooms_filter not in ["all", "alerts"] and cat != _rooms_filter:
+			continue
+		var c := _card(Color(String(d["accent"])))
+		var h: HBoxContainer = c[1]
+		var key := String(k)
+		h.add_child(_preview(String(r["id"]), Vector2(96, 66)))
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(_label("%s  Lv %d   %s" % [String(d["name"]), int(r["lvl"]), Game.floor_label(int(r["level"]))], 15, Color(String(d["accent"])).lightened(0.35)))
+		var inc := float(Game.room_income.get(key, 0.0)) * 60.0
+		var status := "+%s/min" % _fmt(inc)
+		if not Game.is_finished(r):
+			status = "Under construction"
+		elif String(r["em"]) != "":
+			status = "EMERGENCY!"
+		elif float(r["cond"]) < 40.0:
+			status = "Cursed (%d%%)" % int(float(r["cond"]))
+		v.add_child(_label(status, 14, C_RED if status.begins_with("EM") or status.begins_with("Cursed") else C_GREEN))
+		h.add_child(v)
+		var b: Button
+		if Game.is_finished(r) and int(r["lvl"]) < 3:
+			b = _button(_fmt(float(Game.upgrade_cost(r))), func() -> void:
+				if Game.upgrade_room(key):
+					Sfx.play("build")
+				_render_modal(), 15, "coin")
+			b.disabled = Game.gold < float(Game.upgrade_cost(r))
+		else:
+			b = _button("View", func() -> void: _open("room", key), 15)
+		b.custom_minimum_size = Vector2(130, 50)
+		h.add_child(b)
+		modal_body.add_child(c[0])
+
+# ------------------------------------------------------------------ room
 func _render_room(key: String) -> void:
 	if not Game.rooms.has(key):
 		_close()
 		return
 	var r: Dictionary = Game.rooms[key]
 	var d := Game.room_def(String(r["id"]))
-	modal_title.text = "%s  (Lv %d)" % [String(d["name"]), int(r["lvl"])]
-	var prev: Control = RoomPreview.new()
-	prev.set("room_id", String(r["id"]))
-	prev.custom_minimum_size = Vector2(0, 150)
-	modal_body.add_child(prev)
-	var desc := _label(String(d["desc"]), 16, C_DIM)
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	modal_body.add_child(desc)
-	modal_body.add_child(_label("Lokasi: %s  ·  Kategori: %s" % [Game.floor_label(int(r["level"])), String(CAT_NAMES[String(d["cat"])])], 17))
+	modal_title.text = "%s (Lv %d)" % [String(d["name"]), int(r["lvl"])]
+	modal_body.add_child(_preview(String(r["id"]), Vector2(0, 150)))
+	modal_body.add_child(_wrap(String(d["desc"]), 15))
+	modal_body.add_child(_label("%s  /  %s  /  %d unit%s" % [Game.floor_label(int(r["level"])), String(CAT_NAMES[String(d["cat"])]), Game.room_width(String(r["id"])), "s" if Game.room_width(String(r["id"])) > 1 else ""], 15))
 	if not Game.is_finished(r):
-		modal_body.add_child(_label("Sedang dibangun oleh gargoyle...", 18, Color("c090ff")))
+		modal_body.add_child(_label("Gargoyles at work...", 18, Color("c090ff")))
 		for i in range(Game.jobs.size()):
 			var j: Dictionary = Game.jobs[i]
 			if int(j["level"]) == int(r["level"]) and int(j["slot"]) == int(r["slot"]):
 				var idx := i
-				modal_body.add_child(_label("Sisa waktu: %ds" % int(ceil(float(j["left"]))), 17))
-				modal_body.add_child(_button("Percepat (%d Pecahan Jiwa)" % Game.rush_cost(j), func() -> void:
+				modal_body.add_child(_label("Time left: %ds" % int(ceil(float(j["left"]))), 16))
+				modal_body.add_child(_button("Rush (%d Soul Shards)" % Game.rush_cost(j), func() -> void:
 					Game.rush_job(idx)
-					_render_modal()))
+					_render_modal(), 16, "shard"))
 	else:
 		if String(r["em"]) != "":
-			var eb := _button("⚠ Tangani %s (%d emas) — %ds" % [String(Game.EMERGENCIES[String(r["em"])]), Game.respond_cost(r), int(ceil(float(r["em_left"])))], func() -> void:
+			var eb := _button("Fix %s (%d gold) %ds" % [String(Game.EMERGENCIES[String(r["em"])]), Game.respond_cost(r), int(ceil(float(r["em_left"])))], func() -> void:
 				if Game.respond_emergency(key):
 					Sfx.play("coin")
-				_render_modal(), 19)
-			eb.add_theme_stylebox_override("normal", _style(Color("6a0a14"), Color("ff4050"), 12, 3))
+				_render_modal(), 17, "skull")
+			eb.add_theme_stylebox_override("normal", _box("6a0a14", "c02838", "3a040a"))
 			modal_body.add_child(eb)
 		var inc := float(Game.room_income.get(key, 0.0))
-		modal_body.add_child(_label("Pendapatan: +%.2f emas/dtk" % inc, 19, C_GREEN))
+		modal_body.add_child(_row([_icon_rect("coin"), _label("+%s gold/s" % _fmt_rate(inc), 18, C_GREEN)], 6))
 		var cond := float(r["cond"])
-		modal_body.add_child(_label("Kondisi: %d%%%s" % [int(cond), "  (TERKUTUK — pendapatan ½)" if cond < 40.0 else ""], 17, C_RED if cond < 40.0 else C_TEXT))
+		modal_body.add_child(_label("Condition %d%%%s" % [int(cond), "  CURSED: half income" if cond < 40.0 else ""], 16, C_RED if cond < 40.0 else C_TEXT))
 		if String(d["cat"]) == "dwelling":
-			modal_body.add_child(_label("Kebahagiaan penghuni: %d%%" % int(float(r["happy"])), 17, C_GREEN if float(r["happy"]) >= 50.0 else C_RED))
+			modal_body.add_child(_label("Tenant happiness %d%%" % int(float(r["happy"])), 16, C_GREEN if float(r["happy"]) >= 50.0 else C_RED))
 		var syn := Game.synergy_count(r)
 		var likes: Array = d.get("likes", [])
 		if likes.size() > 0:
 			var names: Array[String] = []
 			for l in likes:
 				names.append(String(Game.room_def(String(l)).get("name", l)))
-			var sl := _label("Bonus tetangga aktif: %d (+%d%%)\nCocok dengan: %s" % [syn, syn * 25, ", ".join(names)], 15, Color("d8c0ff"))
-			sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			modal_body.add_child(sl)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		modal_body.add_child(row)
-		var rep := _button("Sucikan\n%s" % _fmt(float(Game.repair_cost(r))), func() -> void:
+			modal_body.add_child(_wrap("Neighbour bonus: %d (+%d%%). Likes: %s" % [syn, syn * 25, ", ".join(names)], 14, Color("d8c0ff")))
+		var yields: Array = d.get("yields", [])
+		if yields.size() > 0:
+			var ynames: Array[String] = []
+			for y in yields:
+				ynames.append(String(Game.item_def(String(y)).get("name", y)))
+			modal_body.add_child(_wrap("Produces: " + ", ".join(ynames), 14, C_SHARD))
+		var rep := _button("Cleanse\n%s" % _fmt(float(Game.repair_cost(r))), func() -> void:
 			if Game.repair_room(key):
 				Sfx.play("coin")
-			_render_modal(), 17)
+			_render_modal(), 15)
 		rep.disabled = cond >= 99.5
-		var upg := _button("Tingkatkan\n%s" % ("MAKS" if int(r["lvl"]) >= 3 else _fmt(float(Game.upgrade_cost(r)))), func() -> void:
+		var upg := _green(_button("Upgrade\n%s" % ("MAX" if int(r["lvl"]) >= 3 else _fmt(float(Game.upgrade_cost(r)))), func() -> void:
 			if Game.upgrade_room(key):
 				Sfx.play("build")
-			_render_modal(), 17)
+			_render_modal(), 15))
 		upg.disabled = int(r["lvl"]) >= 3
 		for b in [rep, upg]:
 			(b as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			(b as Button).custom_minimum_size = Vector2(0, 64)
-			row.add_child(b)
-	var dem := _button("Robohkan (refund 40%)", func() -> void:
+		modal_body.add_child(_row([rep, upg]))
+	var dem := _button("Demolish (40% refund)", func() -> void:
 		Game.demolish_room(key)
-		_close(), 16)
+		_close(), 14)
 	dem.add_theme_color_override("font_color", Color("ff9090"))
 	modal_body.add_child(dem)
 
+# ------------------------------------------------------------------ menu / info
+func _render_menu() -> void:
+	modal_title.text = "Menu"
+	var items := [
+		["Tower Report", "star", func() -> void: _open("report")],
+		["Collector's Book", "book", func() -> void: _open("collection")],
+		["Gargoyle Workers", "gargoyle", func() -> void: _open("workers")],
+		["Bone Lift", "lift", func() -> void: _open("lift")],
+		["Quests", "scroll", func() -> void: _open("quests", 0)],
+		["Sound: %s" % ("OFF" if Sfx.muted else "ON"), "menu", func() -> void:
+			Sfx.set_muted(not Sfx.muted)
+			_render_modal()],
+		["Save Game", "book", func() -> void:
+			Game.save_game()
+			Game.toast.emit("Game saved")],
+		["Restart Tower", "skull", func() -> void: _open("reset")],
+	]
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 6)
+	g.add_theme_constant_override("v_separation", 6)
+	for it in items:
+		var b := _button(String(it[0]), it[2], 16, String(it[1]))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 52)
+		g.add_child(b)
+	modal_body.add_child(g)
+
 func _render_lift() -> void:
-	modal_title.text = "Lift Tulang"
-	var t := _label("Lift membawa penghuni antar lantai. Lantai di luar jangkauan lift membuat penghuni tidak bahagia (−4 per lantai).", 16, C_DIM)
-	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	modal_body.add_child(t)
-	modal_body.add_child(_label("Level lift: %d / 5" % Game.lift_level, 20))
-	modal_body.add_child(_label("Jangkauan nyaman: ±%d lantai" % Game.lift_reach(), 20, C_GREEN))
-	var b := _button("Tingkatkan Lift (%s emas)" % _fmt(float(Game.lift_cost())), func() -> void:
+	modal_title.text = "Bone Lift"
+	modal_body.add_child(_wrap("The lift carries tenants between floors. Floors beyond its reach make tenants unhappy (-4 each).", 15))
+	modal_body.add_child(_label("Lift level %d / 5   Reach +/-%d floors" % [Game.lift_level, Game.lift_reach()], 18))
+	var b := _green(_button("Upgrade Lift (%s gold)" % _fmt(float(Game.lift_cost())), func() -> void:
 		if Game.upgrade_lift():
 			Sfx.play("done")
-		_render_modal())
+		_render_modal(), 17, "lift"))
 	b.disabled = Game.lift_level >= 5
 	modal_body.add_child(b)
 
 func _render_workers() -> void:
-	modal_title.text = "Pekerja Gargoyle"
-	modal_body.add_child(_label("Pekerja aktif: %d  (rekrut %d + sarang %d)" % [Game.total_workers(), Game.workers, Game.bonus_workers], 19))
-	var t := _label("Setiap pekerja mengerjakan satu proyek sekaligus. Proyek lain akan menunggu antrean.", 15, C_DIM)
-	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	modal_body.add_child(t)
-	var hb := _button("Rekrut Gargoyle (%s emas)" % _fmt(float(Game.worker_cost())), func() -> void:
+	modal_title.text = "Gargoyle Workers"
+	modal_body.add_child(_label("Workers: %d  (hired %d + roosts %d)" % [Game.total_workers(), Game.workers, Game.bonus_workers], 17))
+	modal_body.add_child(_wrap("Each gargoyle works on one project at a time. Others wait in line.", 14))
+	var hb := _green(_button("Hire Gargoyle (%s gold)" % _fmt(float(Game.worker_cost())), func() -> void:
 		if Game.hire_worker():
 			Sfx.play("done")
-		_render_modal())
+		_render_modal(), 17, "gargoyle"))
 	hb.disabled = Game.workers >= Game.MAX_WORKERS
 	modal_body.add_child(hb)
-	modal_body.add_child(_label("Antrean proyek", 21, Color("c090ff")))
 	if Game.jobs.is_empty():
-		modal_body.add_child(_label("Tidak ada proyek. Gargoyle sedang tidur di atap.", 16, C_DIM))
+		modal_body.add_child(_label("No projects. The gargoyles are napping on the roof.", 15, C_DIM))
 	for i in range(Game.jobs.size()):
 		var j: Dictionary = Game.jobs[i]
 		var kind := String(j["kind"])
 		var what := ""
 		match kind:
-			"floor": what = "Lantai %s" % Game.floor_label(int(j["level"]))
-			"crypt": what = "Galian %s" % Game.floor_label(int(j["level"]))
+			"floor": what = "Floor %s" % Game.floor_label(int(j["level"]))
+			"crypt": what = "Dig %s" % Game.floor_label(int(j["level"]))
 			_:
 				var k := Game.key_of(int(j["level"]), int(j["slot"]))
 				var nm := String(Game.room_def(String(Game.rooms[k]["id"]))["name"]) if Game.rooms.has(k) else "?"
 				what = ("Upgrade " if kind == "upgrade" else "") + nm
 		var active := i < Game.total_workers()
-		var row := HBoxContainer.new()
-		var l := _label("%s — %s %ds" % [what, "dikerjakan" if active else "menunggu", int(ceil(float(j["left"])))], 16, C_TEXT if active else C_DIM)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		row.add_child(l)
+		var l := _wrap("%s - %s %ds" % [what, "working" if active else "waiting", int(ceil(float(j["left"])))], 15, C_TEXT if active else C_DIM)
 		var idx := i
-		row.add_child(_button("⚡%d" % Game.rush_cost(j), func() -> void:
+		modal_body.add_child(_row([l, _button("%d" % Game.rush_cost(j), func() -> void:
 			Game.rush_job(idx)
-			_render_modal(), 16))
-		modal_body.add_child(row)
+			_render_modal(), 15, "shard")]))
 
 func _render_quests() -> void:
-	modal_title.text = "Misi Menara"
-	var q := Game.current_quest()
-	modal_body.add_child(_label(String(q["text"]), 22, Color("f0d8ff")))
-	var pb := ProgressBar.new()
-	pb.max_value = float(q["target"])
-	pb.value = minf(Game.quest_progress(q), float(q["target"]))
-	pb.custom_minimum_size = Vector2(0, 26)
-	modal_body.add_child(pb)
-	modal_body.add_child(_label("Progres: %s / %s" % [_fmt(Game.quest_progress(q)), _fmt(float(q["target"]))], 17))
-	modal_body.add_child(_label("Hadiah: %s emas + %d Pecahan Jiwa" % [_fmt(float(q["gold"])), int(q["shards"])], 17, C_GOLD))
-	modal_body.add_child(_label("Misi selesai: %d" % Game.quest_index, 16, C_DIM))
-	var tips := _label("Tips:\n• Taruh ruangan yang 'cocok' bersebelahan atau atas-bawah untuk +25% per pasangan.\n• Hiburan menaikkan kebahagiaan hunian di sekitarnya.\n• Mana & Darah kurang = semua pendapatan turun.\n• Vampir membayar 50% lebih di malam hari.", 15, C_DIM)
-	tips.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	modal_body.add_child(tips)
+	modal_title.text = "Quests"
+	for i in range(Game.quests.size()):
+		var q: Dictionary = Game.quests[i]
+		var n := QuestGen.npc(String(q["npc"]))
+		var col := Color(String(n["color"]))
+		var c := _card(col)
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		(c[1] as HBoxContainer).add_child(v)
+		v.add_child(_label("%s, %s" % [String(n["name"]), String(n["title"])], 16, col))
+		v.add_child(_wrap("\"%s\"" % String(q["intro"]), 14, C_TEXT))
+		v.add_child(_label(String(q["text"]), 17, C_GOLD))
+		var pb := ProgressBar.new()
+		pb.max_value = float(q["target"])
+		pb.value = clampf(Game.quest_progress(q), 0.0, float(q["target"]))
+		pb.custom_minimum_size = Vector2(0, 12)
+		pb.show_percentage = false
+		v.add_child(pb)
+		v.add_child(_label("%s / %s   Reward: %s gold, %d XP%s" % [_fmt(Game.quest_progress(q)), _fmt(float(q["target"])), _fmt(float(q["gold"])), int(q["xp"]), (", %d shard" % int(q["shards"])) if int(q["shards"]) > 0 else ""], 13, C_DIM))
+		modal_body.add_child(c[0])
+	modal_body.add_child(_label("Quests completed: %d. New tenants always have new requests." % Game.quests_done, 13, C_DIM))
 
 func _render_report() -> void:
-	modal_title.text = "Laporan Menara"
+	modal_title.text = "Tower Report"
 	var by_cat := {}
 	for k in Game.room_income:
 		var r: Dictionary = Game.rooms[k]
 		var cat := String(Game.room_def(String(r["id"]))["cat"])
 		by_cat[cat] = float(by_cat.get(cat, 0.0)) + float(Game.room_income[k])
-	modal_body.add_child(_label("Rating: %s  (skor %d)" % ["★".repeat(Game.rating), int(Game.score)], 21, C_GOLD))
-	modal_body.add_child(_label("Pendapatan total: +%.1f emas/dtk" % Game.income_rate, 19, C_GREEN))
+	modal_body.add_child(_label("Tower Level %d  (%d / %d XP)" % [Game.tower_level, int(Game.xp), int(DarkContent.xp_needed(Game.tower_level))], 19, C_GOLD))
+	modal_body.add_child(_label("Rating %s  (score %d)" % ["*".repeat(Game.rating), int(Game.score)], 17, C_GOLD))
+	modal_body.add_child(_label("Income +%s gold/s" % _fmt_rate(Game.income_rate), 18, C_GREEN))
 	for cat in ["dwelling", "commerce", "leisure", "utility", "landmark"]:
 		if by_cat.has(cat):
-			modal_body.add_child(_label("   %s: +%.1f/dtk" % [String(CAT_NAMES[cat]), float(by_cat[cat])], 17))
-	modal_body.add_child(_label("Efisiensi utilitas: %d%%" % int(Game.utility_efficiency() * 100.0), 18, C_GREEN if Game.utility_efficiency() >= 1.0 else C_RED))
-	modal_body.add_child(_label("Mana %d / %d  ·  Darah %d / %d" % [int(Game.mana_supply), int(Game.mana_demand), int(Game.blood_supply), int(Game.blood_demand)], 17))
-	modal_body.add_child(_label("Penghuni %d  ·  Pengunjung %d" % [Game.residents, Game.visitors], 17))
-	modal_body.add_child(_label("Rata-rata kebahagiaan: %d%%" % int(Game.avg_happy), 17))
-	modal_body.add_child(_label("Penangkal kutukan: %d%%" % int(Game.ward * 100.0), 17))
-	modal_body.add_child(_label("Menara: %s sampai %s" % [Game.floor_label(Game.bottom), Game.floor_label(Game.top)], 17))
-	modal_body.add_child(_label("Total emas diperoleh: %s" % _fmt(float(Game.stats.get("earned", 0.0))), 17))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	modal_body.add_child(row)
-	var mute := _button("Suara: %s" % ("MATI" if Sfx.muted else "NYALA"), func() -> void:
-		Sfx.set_muted(not Sfx.muted)
-		_render_modal(), 16)
-	var save := _button("Simpan", func() -> void:
-		Game.save_game()
-		Game.toast.emit("Permainan disimpan"), 16)
-	var reset := _button("Mulai Ulang", func() -> void: _open("reset"), 16)
-	for b in [mute, save, reset]:
-		(b as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(b)
+			modal_body.add_child(_label("   %s +%s/s" % [String(CAT_NAMES[cat]), _fmt_rate(float(by_cat[cat]))], 15))
+	modal_body.add_child(_label("Utilities %d%%   Mana %d/%d   Blood %d/%d" % [int(Game.utility_efficiency() * 100.0), int(Game.mana_supply), int(Game.mana_demand), int(Game.blood_supply), int(Game.blood_demand)], 15))
+	modal_body.add_child(_label("Residents %d   Visitors %d   Joy %d%%" % [Game.residents, Game.visitors, int(Game.avg_happy)], 15))
+	modal_body.add_child(_label("Hero: %d HP, %d ATK   Deepest %d" % [int(Game.hero_max_hp()), int(Game.hero_attack()), Game.dungeon_best], 15))
+	modal_body.add_child(_label("Buildings known: %d   Discoveries: %d" % [Game.unlocked_room_ids(true).size(), int(Game.stat_value("discoveries"))], 15))
+	if not Game.buffs.is_empty():
+		modal_body.add_child(_label("Active elixirs", 17, Color("c090ff")))
+		for b in Game.buffs:
+			modal_body.add_child(_label("  %s: %s (%ds)" % [String(b["name"]), Alchemy.effect_text(String(b["stat"]), float(b["value"])), int(b["left"])], 13))
+	modal_body.add_child(_label("Total gold earned %s" % _fmt(Game.stat_value("earned")), 15))
 
 func _render_reset() -> void:
-	modal_title.text = "Mulai ulang?"
-	var l := _label("Seluruh menara dan progres akan dihapus permanen.", 18)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	modal_body.add_child(l)
-	var b := _button("Ya, hancurkan menara", func() -> void:
+	modal_title.text = "Restart?"
+	modal_body.add_child(_wrap("Your entire tower and progress will be destroyed forever.", 17, C_TEXT))
+	var b := _button("Yes, raze the tower", func() -> void:
 		Game.reset_game()
-		_close(), 18)
+		_close(), 17, "skull")
 	b.add_theme_color_override("font_color", Color("ff8080"))
 	modal_body.add_child(b)
-	modal_body.add_child(_button("Batal", func() -> void: _open("report"), 18))
+	modal_body.add_child(_button("Cancel", func() -> void: _open("menu"), 17))
 
 func _render_offline() -> void:
-	modal_title.text = "Selamat datang kembali"
+	modal_title.text = "Welcome back"
 	var rep := Game.offline_report
 	var mins := int(float(rep.get("seconds", 0.0)) / 60.0)
-	modal_body.add_child(_label("Kau pergi %d jam %d menit." % [mins / 60, mins % 60], 19))
-	modal_body.add_child(_label("Para penghuni membayar %s emas." % _fmt(float(rep.get("gold", 0.0))), 21, C_GOLD))
+	modal_body.add_child(_label("You were away %dh %dm." % [mins / 60, mins % 60], 18))
+	modal_body.add_child(_row([_icon_rect("coin", 3), _label("Tenants paid %s gold" % _fmt(float(rep.get("gold", 0.0))), 20, C_GOLD)]))
 	if int(rep.get("jobs", 0)) > 0:
-		modal_body.add_child(_label("%d proyek selesai saat kau pergi." % int(rep.get("jobs", 0)), 17, C_GREEN))
-	modal_body.add_child(_button("Kembali ke menara", _close))
+		modal_body.add_child(_label("%d projects finished while you were gone." % int(rep.get("jobs", 0)), 15, C_GREEN))
+	modal_body.add_child(_green(_button("Back to the tower", _close, 18)))
 	Sfx.play("coin")
+
+func _render_levelup(info: Dictionary) -> void:
+	modal_title.text = "Tower Level %d!" % int(info["level"])
+	modal_body.add_child(_label("+%s gold, Soul Shards, torches relit." % _fmt(400.0 * float(info["level"])), 16, C_GOLD))
+	var unlocked: Array = info["unlocked"]
+	if unlocked.is_empty():
+		modal_body.add_child(_label("Keep climbing. New buildings await.", 15, C_DIM))
+	else:
+		modal_body.add_child(_label("New buildings unlocked:", 17, C_GREEN))
+		for id in unlocked:
+			var d := Game.room_def(String(id))
+			modal_body.add_child(_row([_preview(String(id), Vector2(96, 66)), _wrap(String(d["name"]), 16, Color(String(d["accent"])).lightened(0.3))]))
+	modal_body.add_child(_green(_button("Onward", _close, 18)))
+
+func _render_quest_done(q: Dictionary) -> void:
+	var n := QuestGen.npc(String(q["npc"]))
+	modal_title.text = "Quest complete"
+	modal_body.add_child(_label(String(n["name"]), 19, Color(String(n["color"]))))
+	modal_body.add_child(_wrap("\"%s\"" % QuestGen.done_line(q), 16, C_TEXT))
+	modal_body.add_child(_label(String(q["text"]), 15, C_DIM))
+	modal_body.add_child(_row([_icon_rect("coin"), _label("+%s gold   +%d XP%s" % [_fmt(float(q["gold"])), int(q["xp"]), ("   +%d shard" % int(q["shards"])) if int(q["shards"]) > 0 else ""], 16, C_GOLD)]))
+	modal_body.add_child(_green(_button("Next request", _close, 18)))
+
+# ------------------------------------------------------------------ bag
+func _sorted_inventory(filter: String) -> Array:
+	var ids: Array = []
+	for id in Game.inventory:
+		var it := Game.item_def(String(id))
+		var kind := String(it.get("kind", ""))
+		if filter == "material" and kind != "material":
+			continue
+		if filter == "seed" and kind != "seed":
+			continue
+		if filter == "crafted" and not String(id).begins_with("c_"):
+			continue
+		ids.append(String(id))
+	ids.sort_custom(func(a: String, b: String) -> bool:
+		var ra := int(Game.item_def(a)["rarity"])
+		var rb := int(Game.item_def(b)["rarity"])
+		return ra > rb if ra != rb else String(Game.item_def(a)["name"]) < String(Game.item_def(b)["name"]))
+	return ids
+
+func _item_slot(id: String, cb: Callable, show_count: bool = true) -> Button:
+	var it := Game.item_def(id)
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(76, 76)
+	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
+	var count := Game.item_count(id)
+	var equipped := Game.relics.has(id)
+	var font: Font = root.theme.default_font
+	b.draw.connect(func() -> void:
+		PixelUI.item_icon(b, it, Vector2(2, 2), 5.0)
+		if show_count:
+			b.draw_string_outline(font, Vector2(4, 72), "x%d" % count, HORIZONTAL_ALIGNMENT_RIGHT, 66, 16, 4, Color("0c0810"))
+			b.draw_string(font, Vector2(4, 72), "x%d" % count, HORIZONTAL_ALIGNMENT_RIGHT, 66, 16, Color.WHITE)
+		if equipped:
+			PixelUI.icon(b, "star", Vector2(2, 2), 2.0))
+	b.pressed.connect(func() -> void:
+		Sfx.play("click")
+		cb.call())
+	return b
+
+func _render_bag() -> void:
+	modal_title.text = "Bag"
+	modal_body.add_child(_tabs([["all", "All"], ["material", "Materials"], ["seed", "Seeds"], ["crafted", "Crafted"]], _bag_filter, func(k: String) -> void:
+		_bag_filter = k
+		_render_modal()))
+	var ids := _sorted_inventory(_bag_filter)
+	if ids.is_empty():
+		modal_body.add_child(_wrap("Empty. Rooms produce materials, the Farm grows crops, the catacombs drop trophies, and the Market sells wares.", 15))
+		return
+	var g := GridContainer.new()
+	g.columns = 7
+	g.add_theme_constant_override("h_separation", 6)
+	g.add_theme_constant_override("v_separation", 6)
+	for id in ids:
+		var iid := String(id)
+		g.add_child(_item_slot(iid, func() -> void: _open("item", iid)))
+	modal_body.add_child(g)
+	modal_body.add_child(_label("Relic slots %d / %d" % [Game.relics.size(), Game.relic_slots()], 14, C_DIM))
+
+func _render_item(id: String) -> void:
+	var it := Game.item_def(id)
+	if it.is_empty() or Game.item_count(id) <= 0:
+		_open("bag")
+		return
+	var r := int(it["rarity"])
+	modal_title.text = String(it["name"])
+	var icon_ctrl := Control.new()
+	icon_ctrl.custom_minimum_size = Vector2(76, 76)
+	icon_ctrl.draw.connect(func() -> void: PixelUI.item_icon(icon_ctrl, it, Vector2.ZERO, 5.0))
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_child(_label(Alchemy.RARITY_NAMES[r] + " " + String(it["kind"]).capitalize(), 17, Color(Alchemy.RARITY_COLORS[r])))
+	info.add_child(_label("Owned x%d   Value %s" % [Game.item_count(id), _fmt(Game.sell_price(id))], 15))
+	modal_body.add_child(_row([icon_ctrl, info]))
+	modal_body.add_child(_wrap(String(it.get("desc", "A grim curiosity. Try combining it at the Cauldron.")), 15, C_TEXT))
+	if String(it["kind"]) == "seed":
+		modal_body.add_child(_wrap("Grows %d %s in %d min." % [int(it["yield"]), String(Game.item_def(String(it["grows"]))["name"]), int(float(it["grow_time"]) / 60.0)], 14))
+	var acts: Array = []
+	match String(it["kind"]):
+		"potion": acts.append(_button("Drink", func() -> void:
+			Game.use_item(id)
+			_render_modal(), 16, "flask"))
+		"relic": acts.append(_button("Unequip" if Game.relics.has(id) else "Equip", func() -> void:
+			Game.use_item(id)
+			_render_modal(), 16, "relic"))
+		"blueprint": acts.append(_button("Learn", func() -> void:
+			Game.use_item(id)
+			_open("bag"), 16, "scroll"))
+	acts.append(_button("Brew", func() -> void:
+		_cauldron[0 if _cauldron[0] == "" else 1] = id
+		_open("cauldron"), 16, "cauldron"))
+	acts.append(_button("Sell %s" % _fmt(Game.sell_price(id)), func() -> void:
+		Game.sell_item(id)
+		Sfx.play("coin")
+		_render_modal(), 16, "coin"))
+	for a in acts:
+		(a as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	modal_body.add_child(_row(acts, 6))
+	modal_body.add_child(_button("Back to Bag", func() -> void: _open("bag"), 15))
+
+# ------------------------------------------------------------------ cauldron
+func _render_cauldron() -> void:
+	modal_title.text = "Alchemy Cauldron"
+	modal_body.add_child(_wrap("Combine any two things. Every pairing makes something new, and always the same thing. Matched rarities climb higher. Alchemy Labs add luck (+%d%%)." % int(Game.alchemy_luck() * 100.0), 14))
+	for i in range(2):
+		if _cauldron[i] != "" and Game.item_count(String(_cauldron[i])) <= 0:
+			_cauldron[i] = ""
+	var slots := HBoxContainer.new()
+	slots.alignment = BoxContainer.ALIGNMENT_CENTER
+	slots.add_theme_constant_override("separation", 14)
+	for i in range(2):
+		var idx := i
+		var id := String(_cauldron[i])
+		var b: Button
+		if id == "":
+			b = _button("Pick\ningredient", func() -> void:
+				_cauldron_pick = idx
+				_open("pick"), 15, "bag")
+			b.custom_minimum_size = Vector2(150, 96)
+		else:
+			b = _item_slot(id, func() -> void:
+				_cauldron_pick = idx
+				_open("pick"), false)
+			b.custom_minimum_size = Vector2(80, 80)
+		slots.add_child(b)
+		if i == 0:
+			slots.add_child(_label("+", 32, C_GOLD))
+	modal_body.add_child(slots)
+	var names := HBoxContainer.new()
+	for i in range(2):
+		var l := _label(String(Game.item_def(String(_cauldron[i])).get("name", "-")), 14, C_DIM)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		names.add_child(l)
+	modal_body.add_child(names)
+	if _cauldron[0] != "" and _cauldron[1] != "":
+		var a := String(_cauldron[0])
+		var b2 := String(_cauldron[1])
+		var known := Game.preview_craft(a, b2)
+		if known.is_empty():
+			modal_body.add_child(_label("Result: ??? (undiscovered)", 17, Color("c090ff")))
+		else:
+			modal_body.add_child(_label("Known recipe: %s" % String(known["name"]), 16, Color(Alchemy.RARITY_COLORS[int(known["rarity"])])))
+		var cost := Alchemy.craft_cost(Game.item_def(a), Game.item_def(b2))
+		var brew := _green(_button("BREW  (%s gold)" % _fmt(float(cost)), func() -> void:
+			var res := Game.craft(a, b2)
+			if not res.is_empty():
+				Sfx.play("done")
+				_last_craft = res
+				_cauldron = ["", ""]
+				_open("crafted"), 20, "cauldron"))
+		brew.custom_minimum_size = Vector2(0, 60)
+		modal_body.add_child(brew)
+	modal_body.add_child(_label("Discoveries: %d" % int(Game.stat_value("discoveries")), 14, C_DIM))
+
+func _render_pick() -> void:
+	modal_title.text = "Choose ingredient"
+	var ids := _sorted_inventory("all")
+	var g := GridContainer.new()
+	g.columns = 7
+	g.add_theme_constant_override("h_separation", 6)
+	g.add_theme_constant_override("v_separation", 6)
+	for id in ids:
+		var iid := String(id)
+		g.add_child(_item_slot(iid, func() -> void:
+			_cauldron[_cauldron_pick] = iid
+			_open("cauldron")))
+	modal_body.add_child(g)
+	if ids.is_empty():
+		modal_body.add_child(_wrap("Your bag is empty.", 15))
+	modal_body.add_child(_button("Back", func() -> void: _open("cauldron"), 15))
+
+func _render_crafted() -> void:
+	var it := _last_craft
+	var r := int(it["rarity"])
+	modal_title.text = "%s discovery!" % Alchemy.RARITY_NAMES[r]
+	var icon_ctrl := Control.new()
+	icon_ctrl.custom_minimum_size = Vector2(0, 110)
+	var t0 := Time.get_ticks_msec()
+	icon_ctrl.draw.connect(func() -> void:
+		var c := icon_ctrl.size * 0.5
+		var tt := float(Time.get_ticks_msec() - t0) / 1000.0
+		var col := Color(Alchemy.RARITY_COLORS[r])
+		for i in range(8):
+			var ang := tt * 0.8 + float(i) * TAU / 8.0
+			icon_ctrl.draw_line(c, c + Vector2(cos(ang), sin(ang)) * 60.0, Color(col.r, col.g, col.b, 0.35), 6.0)
+		PixelUI.item_icon(icon_ctrl, it, c - Vector2(42, 42), 6.0)
+		icon_ctrl.queue_redraw())
+	modal_body.add_child(icon_ctrl)
+	var name_l := _label(String(it["name"]), 20, Color(Alchemy.RARITY_COLORS[r]))
+	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	modal_body.add_child(name_l)
+	modal_body.add_child(_wrap(String(it.get("desc", "")), 15, C_TEXT))
+	var id := String(it["id"])
+	var v := _button("View", func() -> void: _open("item", id), 16, "bag")
+	var again := _green(_button("Brew again", func() -> void: _open("cauldron"), 16, "cauldron"))
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	again.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	modal_body.add_child(_row([v, again]))
+
+# ------------------------------------------------------------------ farm
+func _render_farm() -> void:
+	modal_title.text = "Graveyard Farm"
+	modal_body.add_child(_wrap("Plant seeds, wait, harvest. Shadow Gardens speed growth (x%.2f). More plots every 4 Tower Levels." % Game.farm_speed(), 14))
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 8)
+	g.add_theme_constant_override("v_separation", 8)
+	for i in range(Game.plots.size()):
+		var idx := i
+		var p: Dictionary = Game.plots[i]
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var plot: Control = FarmPlot.new()
+		plot.set("plot_index", idx)
+		var frame: SubViewportContainer = PixelFrame.new()
+		frame.setup(plot, Vector2(0, 120))
+		v.add_child(frame)
+		var seed := String(p["seed"])
+		if seed == "":
+			v.add_child(_button("Plant", func() -> void: _open("seed", idx), 15, "seed"))
+		elif float(p["left"]) <= 0.0:
+			v.add_child(_green(_button("Harvest!", func() -> void:
+				Game.harvest_plot(idx)
+				Sfx.play("coin")
+				_render_modal(), 15, "sprout")))
+		else:
+			var l := _label("%s  %d:%02d" % [String(Game.item_def(seed)["name"]), int(float(p["left"])) / 60, int(float(p["left"])) % 60], 13, C_DIM)
+			l.clip_text = true
+			v.add_child(l)
+		g.add_child(v)
+	modal_body.add_child(g)
+
+func _render_seed_pick(plot: int) -> void:
+	modal_title.text = "Choose a seed"
+	var any := false
+	for id in _sorted_inventory("seed"):
+		any = true
+		var sid := String(id)
+		var it := Game.item_def(sid)
+		var c := _card(Color(Alchemy.RARITY_COLORS[int(it["rarity"])]))
+		var h: HBoxContainer = c[1]
+		h.add_child(_item_slot(sid, func() -> void: pass))
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(_label(String(it["name"]), 17))
+		v.add_child(_label("-> %d %s, %d min" % [int(it["yield"]), String(Game.item_def(String(it["grows"]))["name"]), int(float(it["grow_time"]) / 60.0)], 14, C_DIM))
+		v.add_child(_green(_button("Plant", func() -> void:
+			Game.plant(plot, sid)
+			Sfx.play("build")
+			_open("farm"), 15, "seed")))
+		h.add_child(v)
+		modal_body.add_child(c[0])
+	if not any:
+		modal_body.add_child(_wrap("No seeds. Buy them at the Market or find them in the catacombs.", 15))
+	modal_body.add_child(_button("Back", func() -> void: _open("farm"), 15))
+
+# ------------------------------------------------------------------ market
+func _render_market() -> void:
+	modal_title.text = "Black Market"
+	var eta := int(Game.market_eta())
+	modal_body.add_child(_label("New wares in %d:%02d. Bone Markets & Soul Banks raise sell prices." % [eta / 60, eta % 60], 13, C_DIM))
+	modal_body.add_child(_label("BUY", 18, C_GOLD))
+	for i in range(Game.market_stock.size()):
+		var s: Dictionary = Game.market_stock[i]
+		var sid := String(s["id"])
+		var it := Game.item_def(sid)
+		var idx := i
+		var c := _card(Color(Alchemy.RARITY_COLORS[int(it["rarity"])]))
+		var h: HBoxContainer = c[1]
+		h.add_child(_item_slot(sid, func() -> void: pass, false))
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(_label(String(it["name"]), 16, Color(Alchemy.RARITY_COLORS[int(it["rarity"])])))
+		v.add_child(_label("%s %s  /  stock %d" % [Alchemy.RARITY_NAMES[int(it["rarity"])], String(it["kind"]), int(s["qty"])], 13, C_DIM))
+		var b := _green(_button("Buy %s" % _fmt(float(s["price"])), func() -> void:
+			if Game.buy_item(idx):
+				Sfx.play("coin")
+			_render_modal(), 15, "coin"))
+		b.disabled = int(s["qty"]) <= 0
+		v.add_child(b)
+		h.add_child(v)
+		modal_body.add_child(c[0])
+	modal_body.add_child(_label("SELL  (hot items sell for more)", 18, C_GOLD))
+	var ids := _sorted_inventory("all")
+	if ids.is_empty():
+		modal_body.add_child(_label("Nothing to sell.", 14, C_DIM))
+	for id in ids:
+		var iid := String(id)
+		var it := Game.item_def(iid)
+		var hot := float(Game.market_demand.get(iid, 1.0))
+		var l := _wrap("%s x%d%s" % [String(it["name"]), Game.item_count(iid), ("  HOT x%.1f" % hot) if hot > 1.0 else ""], 14, Color("ffb060") if hot > 1.0 else C_TEXT)
+		modal_body.add_child(_row([l, _button(_fmt(Game.sell_price(iid)), func() -> void:
+			Game.sell_item(iid)
+			Sfx.play("coin")
+			_render_modal(), 14, "coin")]))
+
+# ------------------------------------------------------------------ collection
+func _render_collection() -> void:
+	modal_title.text = "Collector's Book"
+	for s in Game.collection_sets():
+		var set_d: Dictionary = s
+		var have := Game.collection_progress(set_d)
+		var total := (set_d["ids"] as Array).size()
+		var c := _card(Color(Alchemy.RARITY_COLORS[clampi(int(String(set_d["key"]).right(1)), 0, 4)]))
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		(c[1] as HBoxContainer).add_child(v)
+		v.add_child(_label("%s  %d/%d" % [String(set_d["name"]), have, total], 17))
+		var g := GridContainer.new()
+		g.columns = 8
+		for id in set_d["ids"]:
+			var iid := String(id)
+			var seen := Game.codex.has("seen_" + iid)
+			var ic := Control.new()
+			ic.custom_minimum_size = Vector2(46, 46)
+			var it := Game.item_def(iid)
+			ic.draw.connect(func() -> void:
+				PixelUI.item_icon(ic, it, Vector2.ZERO, 3.0)
+				if not seen:
+					ic.draw_rect(Rect2(Vector2.ZERO, Vector2(42, 42)), Color(0, 0, 0, 0.8)))
+			ic.tooltip_text = String(it["name"]) if seen else "???"
+			g.add_child(ic)
+		v.add_child(g)
+		var claimed := Game.collection_claimed.has(String(set_d["key"]))
+		var b := _button("Claimed" if claimed else "Claim %s gold + %d shards" % [_fmt(float(set_d["gold"])), int(set_d["shards"])], func() -> void:
+			Game.claim_collection(set_d)
+			_render_modal(), 14, "star")
+		b.disabled = claimed or have < total
+		v.add_child(b)
+		modal_body.add_child(c[0])
+	modal_body.add_child(_label("Alchemical discoveries", 18, C_GOLD))
+	var found := 0
+	for key in Game.codex:
+		if String(key).begins_with("seen_"):
+			continue
+		var it := Game.item_def(String(Game.codex[key]))
+		if it.is_empty():
+			continue
+		found += 1
+		modal_body.add_child(_label("%s  (%s)" % [String(it["name"]), Alchemy.RARITY_NAMES[int(it["rarity"])]], 14, Color(Alchemy.RARITY_COLORS[int(it["rarity"])])))
+	if found == 0:
+		modal_body.add_child(_label("None yet. Visit the Cauldron.", 14, C_DIM))
+	modal_body.add_child(_label("Monsters hunted: %d   Crops harvested: %d   Items sold: %d" % [int(Game.stat_value("hunted")), int(Game.stat_value("harvested")), int(Game.stat_value("sold"))], 13, C_DIM))

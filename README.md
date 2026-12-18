@@ -1,55 +1,59 @@
 # Dark Tower
 
-Game simulasi idle membangun menara bertema **dark fantasy** untuk Android (Godot 4.7.2). Bangun lantai ke atas, gali kripta ke bawah, isi dengan hunian vampir, toko grimoire, tungku jiwa, dan landmark terkutuk, lalu jaga penghuninya tetap bahagia.
+A dark fantasy pixel-art tower builder for Android (Godot 4.7.2). Raise an endless tower, dig crypts, house vampires and liches, farm cursed crops, hunt in the catacombs, brew anything into something new, and trade at the Black Market.
 
-Terinspirasi dari mekanik genre *tower builder* seperti Skyscraper Simulator. Semua kode, aset gambar, dan suara di repo ini **orisinal** dan dibuat lewat kode. Lihat [docs/ANALISA.md](docs/ANALISA.md) untuk analisa mekanik, rumus, dan daftar aset.
+**No ads. No purchases.** Every resource is earned inside the tower.
 
-| Menara | Kripta | Menu bangun |
-|---|---|---|
-| ![](screenshots/mid.png) | ![](screenshots/crypt.png) | ![](screenshots/build_menu.png) |
+| Tower | Build | Rooms | Hunt |
+|---|---|---|---|
+| ![](screenshots/mid.png) | ![](screenshots/build_menu.png) | ![](screenshots/rooms.png) | ![](screenshots/dungeon.png) |
+| **Alchemy** | **Bag** | **Farm** | **Loading** |
+| ![](screenshots/cauldron.png) | ![](screenshots/bag.png) | ![](screenshots/farm.png) | ![](screenshots/loading.png) |
 
-## Cara main
+## Features
 
-- **Ketuk slot kosong** (+) untuk membangun ruangan. Tiap ruangan punya desain dan efek sendiri.
-- **Lantai +** / ketuk langit: bangun lantai baru. **Gali Kripta** / ketuk tanah: gali ruang bawah tanah.
-- **Mana & Darah** (pengganti listrik & air) hanya diproduksi di bawah tanah. Kalau kurang, semua pendapatan turun.
-- Taruh ruangan yang **cocok** bersebelahan atau atas-bawah: +25% per pasangan.
-- **Hiburan** menaikkan kebahagiaan hunian di sekitarnya. **Lift Tulang** harus di-upgrade saat menara makin tinggi.
-- **Sucikan** ruangan yang terkutuk (kondisi < 40%), dan **tangani darurat** sebelum 25 detik habis.
-- **Gargoyle** = pekerja. Rekrut lebih banyak supaya proyek berjalan bersamaan.
-- Pendapatan tetap berjalan saat offline (50%, maks 8 jam).
+- **Endless tower:** build floors up and crypts down, forever. Each floor has 6 units, and rooms are 1, 2 or 3 units wide (landmarks span the whole floor).
+- **150+ buildings:** 30 hand-made archetypes in 4 tiers each (Grand, Cursed, Ancient, Infernal). New ones unlock at almost every **Tower Level**, and alchemy Blueprints create one-of-a-kind buildings.
+- **Simulation:** rent, shops, customers, Mana and Blood utilities, neighbour synergies, happiness, curses (decay), emergencies, gargoyle workers, Bone Lift reach, day and night, offline income.
+- **Endless quests:** three requests at a time from the tower's tenants (Countess Morvane, Old Ilvar, Granny Grizelda...), each with its own dialogue.
+- **Farming:** a graveyard farm grows crops from seeds.
+- **Hunting:** catacomb dungeon runs with door choices, timing-strike combat, bosses and trophies.
+- **Collecting:** materials across 5 rarities (Common, Rare, Epic, Legendary, Mythic), a Collector's Book with set rewards, and a discovery codex.
+- **Alchemy:** combine any two items. The same pair always yields the same new thing: an elixir (timed buff), a relic (equippable passive), a reagent, or a building Blueprint.
+- **Trading:** the Black Market's stock rotates, and its "hot" demand changes the sell prices.
+- **Pixel art everywhere:** the world, room previews, farm and dungeon render at 1/3 resolution and are scaled up with no smoothing. The UI uses bevelled pixel frames, bitmap icons and the Tiny5 pixel font.
 
-## Build APK (GitHub Actions, gratis)
+## Build the APK (GitHub Actions, free)
 
-Setiap push ke `main` yang mengubah file game menjalankan workflow **Dark Tower Android debug APK**.
+1. Open **Actions**, then *Dark Tower Android debug APK* (it runs automatically on push, or use **Run workflow**).
+2. Download the artifact **Dark-Tower-Android-Debug-APK**, which contains `DarkTower-debug.apk`.
+3. Install it on an ARM64 Android phone (allow installs from unknown sources).
 
-1. Buka tab **Actions** → *Dark Tower Android debug APK* (atau jalankan manual lewat **Run workflow**).
-2. Setelah selesai, unduh artifact **Dark-Tower-Android-Debug-APK** → `DarkTower-debug.apk`.
-3. Pasang di HP Android (ARM64, izinkan "instal dari sumber tidak dikenal").
+*Dark Tower validation* runs a static audit, the Godot import and a 490-check gameplay smoke test.
 
-Workflow **Dark Tower validation** menjalankan audit statis, impor proyek Godot, dan smoke test gameplay (113 pemeriksaan).
-
-## Struktur
-
-```
-data/rooms.json         30 tipe ruangan: statistik, aturan, desain (warna + properti)
-scripts/game_state.gd   simulasi: ekonomi, utilitas, kebahagiaan, darurat, misi, save/offline
-scripts/art.gd          pustaka aset prosedural (40 properti + karakter + efek)
-scripts/tower_view.gd   gambar menara, lingkungan, kamera geser, input ketuk
-scripts/hud.gd          UI: bar sumber daya, panel bangun/info/lift/pekerja/misi/laporan
-scripts/sfx.gd          suara sintetis
-tests/                  audit statis, smoke test, pengambil screenshot
-```
-
-## Jalankan lokal
+## Project layout
 
 ```
-godot --path .                                                    # main
-godot --headless --path . --script res://tests/gameplay_smoke.gd  # test
+data/rooms.json         30 base buildings: stats, width, likes, yields, look
+data/items.json         materials and seeds (5 rarities)
+scripts/game_state.gd   simulation, economy, levels, farm, market, alchemy, quests, save
+scripts/content.gd      building tiers + unlock levels
+scripts/alchemy.gd      deterministic item fusion and blueprint buildings
+scripts/quest_gen.gd    NPCs and endless quest generator
+scripts/dungeon_*.gd    catacomb hunting logic and pixel renderer
+scripts/art.gd          procedural sprite library (40 props, characters, effects)
+scripts/pixel_ui.gd     pixel UI kit: bevel boxes and bitmap icons
+scripts/hud.gd          compact pixel HUD and all panels
+scripts/boot.gd         loading screen
+tests/                  static audit, smoke test, screenshot capture
+```
+
+## Run locally
+
+```
+godot --path .
+godot --headless --path . --script res://tests/gameplay_smoke.gd
 python tests/static_audit.py
 ```
 
-## Mengubah desain ruangan
-
-Edit entri ruangan di `data/rooms.json`:
-`"wall"` warna dinding, `"accent"` warna cahaya, `"props"` daftar `[nama_properti, x 0–1, y 0–1]`. Nama properti yang tersedia ada di `DarkArt.prop()` (`scripts/art.gd`).
+Art and sound are generated in code. The font is Tiny5 (SIL Open Font License, see `fonts/OFL.txt`).

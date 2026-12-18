@@ -1,83 +1,109 @@
 extends Node
-## Renders a few screenshots of a staged tower (used for README/docs).
+## Renders screenshots of a staged tower (README/docs).
 ## Run: xvfb-run godot --path . res://tests/capture.tscn
 
 var frames := 0
-var shots := []
+var shots: Array = []
 
 func _ready() -> void:
 	Game.autosave_enabled = false
 	Game.new_game()
-	Game.gold = 10_000_000.0
+	Game.gold = 1e9
+	Game.add_xp(60000.0)
 	Game.top = 12
 	Game.bottom = -4
 	var layout := {
-		1: ["cultist_cell", "tavern", "cultist_cell"],
-		2: ["witch_loft", "apothecary", "shadow_garden"],
-		3: ["alchemy_lab", "necro_study_skip", "bard_hall"],
-		4: ["necro_study", "grimoire_shop", "raven_post"],
-		5: ["hall_relics"],
-		6: ["wraith_hall", "chapel_ash", "vampire_crypt"],
-		7: ["blood_bath", "vampire_crypt", "bone_market"],
-		8: ["throne_bones"],
-		9: ["soul_bank", "lich_penthouse_skip", "cursed_smithy"],
-		10: ["lich_penthouse", "fighting_pit", "soul_bank"],
-		12: ["sky_crypt_pool"],
-		-1: ["mana_well_keep", "blood_cistern_keep", "warding_circle"],
-		-2: ["soul_forge", "ossuary_pump", "gargoyle_roost"],
-		-3: ["mana_well", "blood_cistern", "tavern"],
-		-4: ["catacomb_gate"],
+		1: [["tavern", 2], ["apothecary", 5]],
+		2: [["witch_loft", 0], ["shadow_garden", 2], ["raven_post", 3], ["chapel_ash", 4]],
+		3: [["alchemy_lab", 0], ["grimoire_shop", 3], ["raven_post_t2", 5]],
+		4: [["necro_study", 0], ["bard_hall", 2], ["apothecary_t3", 5]],
+		5: [["hall_relics", 0]],
+		6: [["wraith_hall", 0], ["vampire_crypt", 3], ["shadow_garden_t2", 5]],
+		7: [["blood_bath", 0], ["vampire_crypt_t2", 3], ["raven_post_t3", 5]],
+		8: [["throne_bones", 0]],
+		9: [["soul_bank", 0], ["cursed_smithy", 3]],
+		10: [["lich_penthouse", 0], ["fighting_pit", 3]],
+		12: [["sky_crypt_pool", 0]],
+		-1: [["warding_circle", 2], ["gargoyle_roost", 5]],
+		-2: [["soul_forge", 0], ["ossuary_pump", 3], ["mana_well_t2", 5]],
+		-3: [["mana_well", 0], ["blood_cistern", 1], ["tavern_t2", 2], ["blood_cistern_t3", 5]],
+		-4: [["catacomb_gate", 0]],
 	}
 	for level in layout:
-		var arr: Array = layout[level]
-		for i in range(arr.size()):
-			var id := String(arr[i])
-			if id.ends_with("_skip") or id.ends_with("_keep"):
-				continue
-			Game.place_room(id, int(level), i)
+		for e in layout[level]:
+			if not Game.place_room(String(e[0]), int(level), int(e[1])):
+				print("PLACE FAIL ", e, " ", Game.can_place(String(e[0]), int(level), int(e[1])))
 	Game.jobs.clear()
 	for k in Game.rooms:
 		Game.rooms[k]["building"] = false
 	Game.place_room("cursed_smithy", 11, 0)
-	Game.place_room("raven_post", 11, 1)
+	Game.place_room("raven_post", 11, 2)
 	Game.jobs[0]["left"] = 4.0
 	Game.build_floor()
 	Game.rooms[Game.key_of(9, 0)]["cond"] = 20.0
+	for id in ["bone", "vampire_fang", "banshee_tear", "lich_crown", "dead_star", "moss_spores", "nightshade_seed"]:
+		Game.add_item(id, 3, true)
+	Game.craft("bone", "vampire_fang")
+	Game.craft("banshee_tear", "lich_crown")
+	Game.plant(0, "moss_spores")
+	Game.plots[0]["left"] = 0.0
+	Game.plant(1, "nightshade_seed")
+	Game.plots[1]["left"] = float(Game.plots[1]["total"]) * 0.4
 	Game.recompute()
-	Game.trigger_emergency(Game.key_of(7, 2), "hellfire")
+	Game.trigger_emergency(Game.key_of(7, 3), "hellfire")
 	Game.time_of_day = 0.9
-	Game.gold = 48_250.0
+	Game.gold = 48250.0
 	shots = [
-		["ground", 0.0 * 130.0 - 260.0],
-		["mid", -5.5 * 130.0],
-		["top", -11.5 * 130.0],
-		["crypt", 2.0 * 130.0],
+		["zoomout", -3.0 * 130.0, ""],
+		["ground", -260.0, ""],
+		["mid", -5.5 * 130.0, ""],
+		["top", -11.5 * 130.0, ""],
+		["crypt", 2.0 * 130.0, ""],
+		["build_menu", -3.0 * 130.0, "build"],
+		["rooms", -3.0 * 130.0, "rooms"],
+		["cauldron", -3.0 * 130.0, "crafted"],
+		["bag", -3.0 * 130.0, "bag"],
+		["farm", -3.0 * 130.0, "farm"],
+		["market", -3.0 * 130.0, "market"],
+		["quests", -3.0 * 130.0, "quests"],
+		["dungeon", -3.0 * 130.0, "dungeon"],
 	]
 
 func _process(_d: float) -> void:
 	frames += 1
-	var tv: Node2D = get_node("Main/TowerView")
+	var tv: Node2D = get_node("Main/PixelView/World/TowerView")
+	var hud: Node = get_node("Main/HUD")
 	var cam: Camera2D = tv.get_node("Camera")
-	if frames == 2:
-		get_node("Main/HUD")._close()
-	var idx := frames / 40
-	if idx < shots.size():
-		cam.position.y = float(shots[idx][1])
-		if frames % 40 == 39:
-			var img := get_viewport().get_texture().get_image()
-			img.save_png("res://screenshots/%s.png" % String(shots[idx][0]))
-	elif idx == shots.size():
-		var hud: Node = get_node("Main/HUD")
-		cam.position.y = -3.0 * 130.0
-		if frames % 40 == 5:
-			hud._open("build", Vector2i(3, 1))
-		if frames % 40 == 39:
-			get_viewport().get_texture().get_image().save_png("res://screenshots/build_menu.png")
-	elif idx == shots.size() + 1:
-		var hud2: Node = get_node("Main/HUD")
-		if frames % 40 == 5:
-			hud2._open("room", Game.key_of(7, 2))
-		if frames % 40 == 39:
-			get_viewport().get_texture().get_image().save_png("res://screenshots/room_info.png")
-	else:
+	var idx := frames / 45
+	if idx >= shots.size():
 		get_tree().quit()
+		return
+	var s: Array = shots[idx]
+	var f := frames % 45
+	if f == 1:
+		hud._queue_popups.clear()
+		hud._close()
+		if hud.dungeon != null:
+			hud.dungeon.queue_free()
+			hud.dungeon = null
+		var want := 1.0 / 6.0 if String(s[0]) == "zoomout" else 1.0 / 3.0
+		cam.zoom = Vector2(want, want)
+		cam.position.y = float(s[1])
+		match String(s[2]):
+			"build": hud._open("build", Vector2i(3, 2))
+			"rooms": hud._open("rooms")
+			"crafted":
+				for k in Game.codex:
+					if not String(k).begins_with("seen_"):
+						hud._last_craft = Game.item_def(String(Game.codex[k]))
+				hud._open("crafted")
+			"bag": hud._open("bag")
+			"farm": hud._open("farm")
+			"market": hud._open("market")
+			"quests": hud._open("quests", 0)
+			"dungeon": hud.open_dungeon()
+	if f == 20 and String(s[2]) == "dungeon":
+		hud.dungeon._enter()
+		hud.dungeon._on_door(0)
+	if f == 44:
+		get_viewport().get_texture().get_image().save_png("res://screenshots/%s.png" % String(s[0]))

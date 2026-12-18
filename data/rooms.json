@@ -1,36 +1,1300 @@
 [
-  {"id":"cultist_cell","name":"Sel Kultis","cat":"dwelling","zone":"above","cost":250,"time":6,"residents":4,"rent":0.6,"mana":1,"blood":1,"likes":["tavern","chapel_ash","cursed_smithy"],"wall":"#3a2a3f","accent":"#b8433a","desc":"Kamar sempit para pemuja. Murah, ramai, dan selalu butuh hiburan.","props":[["bed",0.22,1.0],["candle",0.5,1.0],["bed",0.78,1.0],["banner",0.5,1.0]]},
-  {"id":"witch_loft","name":"Loteng Penyihir","cat":"dwelling","zone":"above","cost":600,"time":10,"residents":3,"rent":1.4,"mana":2,"blood":1,"likes":["apothecary","shadow_garden","alchemy_lab"],"wall":"#2d3a2c","accent":"#7fd36a","desc":"Penyihir membayar sewa tinggi bila dekat bahan ramuan.","props":[["potion_shelf",0.2,1.0],["cauldron",0.55,1.0],["candle",0.85,1.0]]},
-  {"id":"vampire_crypt","name":"Suite Peti Vampir","cat":"dwelling","zone":"any","cost":1200,"time":14,"residents":3,"rent":2.6,"mana":1,"blood":3,"nocturnal":true,"likes":["blood_bath","bone_market","soul_bank"],"wall":"#3b1820","accent":"#e0283c","desc":"Penghuni nokturnal: sewa naik 50% di malam hari.","props":[["coffin",0.22,1.0],["candelabra",0.5,1.0],["coffin",0.78,1.0],["window_arch",0.5,0.9]]},
-  {"id":"necro_study","name":"Ruang Ahli Nujum","cat":"dwelling","zone":"above","min_level":4,"cost":2500,"time":20,"residents":2,"rent":6,"mana":3,"blood":1,"likes":["grimoire_shop","alchemy_lab","raven_post"],"wall":"#232b38","accent":"#6ad0d8","desc":"Para nekromansi butuh ketenangan dan buku terlarang.","props":[["bookshelf",0.18,1.0],["desk",0.55,1.0],["skull",0.55,0.72],["candle",0.85,1.0]]},
-  {"id":"wraith_hall","name":"Aula Para Arwah","cat":"dwelling","zone":"above","min_level":6,"cost":5000,"time":26,"residents":6,"rent":2.4,"mana":2,"blood":0,"likes":["chapel_ash","bard_hall","raven_post"],"wall":"#2a3140","accent":"#b9d6ff","desc":"Banyak arwah tinggal bersama. Tidak butuh darah sama sekali.","props":[["chains",0.2,0.25],["ghost",0.45,0.85],["ghost",0.75,0.8],["chains",0.85,0.25]]},
-  {"id":"lich_penthouse","name":"Penthouse Lich","cat":"dwelling","zone":"above","min_level":10,"cost":12000,"time":40,"residents":2,"rent":22,"mana":5,"blood":2,"likes":["hall_relics","throne_bones","soul_bank"],"wall":"#1f1830","accent":"#c49bff","desc":"Hunian termewah untuk raja mayat hidup. Harus di lantai tinggi.","props":[["window_arch",0.25,0.9],["crystal",0.5,1.0],["throne",0.78,1.0],["banner",0.25,1.0]]},
-
-  {"id":"apothecary","name":"Apotek Racun","cat":"commerce","zone":"above","cost":400,"time":8,"income":3,"mana":1,"blood":2,"likes":["witch_loft","alchemy_lab"],"wall":"#24352f","accent":"#57c48a","desc":"Menjual racun dan penawar. Laris dekat penyihir.","props":[["potion_shelf",0.25,1.0],["counter",0.62,1.0],["candle",0.62,0.72]]},
-  {"id":"tavern","name":"Kedai Jiwa Tersesat","cat":"commerce","zone":"any","cost":700,"time":10,"income":4.5,"mana":1,"blood":2,"likes":["cultist_cell","bard_hall","fighting_pit"],"wall":"#3a2718","accent":"#f0a040","desc":"Bir hitam dan cerita seram. Kultis suka nongkrong di sini.","props":[["barrel",0.15,1.0],["table",0.48,1.0],["candle",0.48,0.74],["barrel",0.85,1.0]]},
-  {"id":"cursed_smithy","name":"Pandai Besi Terkutuk","cat":"commerce","zone":"any","cost":1100,"time":12,"income":6,"mana":3,"blood":1,"likes":["fighting_pit","cultist_cell"],"wall":"#2e2622","accent":"#ff6a2a","desc":"Pedang berbisik dan zirah berhantu.","props":[["fire",0.2,1.0],["anvil",0.5,1.0],["weapon_rack",0.82,1.0]]},
-  {"id":"bone_market","name":"Pasar Tulang","cat":"commerce","zone":"any","cost":1600,"time":14,"income":8,"mana":1,"blood":1,"likes":["vampire_crypt","ossuary_pump"],"wall":"#36302a","accent":"#e8dcc0","desc":"Tulang belulang segar setiap hari.","props":[["bones",0.2,1.0],["counter",0.55,1.0],["skull",0.48,0.72],["skull",0.62,0.72]]},
-  {"id":"raven_post","name":"Pos Gagak","cat":"commerce","zone":"above","cost":900,"time":9,"income":5,"mana":1,"blood":0,"likes":["grimoire_shop","wraith_hall","necro_study"],"wall":"#262833","accent":"#9aa4c8","desc":"Surat kutukan dikirim lewat gagak.","props":[["cage",0.22,0.3],["raven",0.22,0.55],["counter",0.62,1.0],["raven",0.62,0.72]]},
-  {"id":"grimoire_shop","name":"Toko Grimoire","cat":"commerce","zone":"above","cost":2400,"time":16,"income":11,"mana":2,"blood":0,"likes":["necro_study","raven_post"],"wall":"#2a2238","accent":"#a882ff","desc":"Buku mantra langka. Ahli nujum pelanggan setia.","props":[["bookshelf",0.18,1.0],["bookshelf",0.5,1.0],["counter",0.82,1.0]]},
-  {"id":"alchemy_lab","name":"Lab Alkimia","cat":"commerce","zone":"above","min_level":3,"cost":4000,"time":22,"income":18,"mana":4,"blood":2,"likes":["apothecary","necro_study","witch_loft"],"wall":"#20302e","accent":"#4ff0c8","desc":"Mengubah timah jadi emas... kadang meledak.","props":[["cauldron",0.25,1.0],["crystal",0.55,1.0],["potion_shelf",0.82,1.0]]},
-  {"id":"soul_bank","name":"Bank Jiwa","cat":"commerce","zone":"above","min_level":8,"cost":9000,"time":32,"income":38,"mana":3,"blood":1,"likes":["lich_penthouse","vampire_crypt"],"wall":"#2c2a1c","accent":"#ffd34a","desc":"Menyimpan jiwa dengan bunga tinggi.","props":[["vault",0.25,1.0],["crystal",0.55,1.0],["counter",0.82,1.0]]},
-
-  {"id":"shadow_garden","name":"Taman Bayangan","cat":"leisure","zone":"above","cost":500,"time":8,"income":0.5,"happy":15,"mana":1,"blood":2,"likes":["witch_loft"],"wall":"#1c2a24","accent":"#5fae6b","desc":"Tanaman layu yang menenangkan. +Kebahagiaan tetangga.","props":[["plant",0.18,1.0],["statue",0.5,1.0],["plant",0.82,1.0]]},
-  {"id":"chapel_ash","name":"Kapel Abu","cat":"leisure","zone":"any","cost":900,"time":10,"income":1,"happy":18,"mana":1,"blood":0,"likes":["cultist_cell","wraith_hall"],"wall":"#2b2630","accent":"#d8c8a8","desc":"Tempat doa kepada dewa yang terlupakan.","props":[["window_arch",0.5,0.92],["candle",0.25,1.0],["altar",0.5,1.0],["candle",0.75,1.0]]},
-  {"id":"blood_bath","name":"Pemandian Darah","cat":"leisure","zone":"any","cost":1500,"time":14,"income":2,"happy":20,"mana":1,"blood":4,"likes":["vampire_crypt"],"wall":"#2a1418","accent":"#c0182c","desc":"Relaksasi ala bangsawan vampir. Boros darah.","props":[["pool",0.5,1.0],["candle",0.12,1.0],["candle",0.88,1.0]]},
-  {"id":"fighting_pit","name":"Arena Tulang","cat":"leisure","zone":"any","cost":2000,"time":16,"income":4,"happy":15,"mana":2,"blood":1,"likes":["cursed_smithy","tavern"],"wall":"#33281f","accent":"#d88a3a","desc":"Kerangka bertarung demi hiburan.","props":[["banner",0.2,1.0],["bones",0.5,1.0],["weapon_rack",0.8,1.0]]},
-  {"id":"bard_hall","name":"Aula Penyair Ratapan","cat":"leisure","zone":"above","cost":3000,"time":18,"income":3,"happy":25,"mana":2,"blood":0,"likes":["tavern","wraith_hall"],"wall":"#2a2034","accent":"#e07ad0","desc":"Lagu duka yang anehnya membuat bahagia.","props":[["lute",0.3,1.0],["table",0.65,1.0],["candle",0.65,0.74]]},
-
-  {"id":"mana_well","name":"Sumur Mana","cat":"utility","zone":"below","cost":300,"time":6,"mana_prod":8,"wall":"#1a2236","accent":"#4aa8ff","desc":"Menghasilkan 8 Mana (pengganti listrik).","props":[["well",0.5,1.0],["crystal",0.15,1.0]]},
-  {"id":"blood_cistern","name":"Tangki Darah","cat":"utility","zone":"below","cost":300,"time":6,"blood_prod":8,"wall":"#2a1418","accent":"#d02030","desc":"Menghasilkan 8 Darah (pengganti air).","props":[["tank",0.35,1.0],["tank",0.72,1.0]]},
-  {"id":"soul_forge","name":"Tungku Jiwa","cat":"utility","zone":"below","max_level":-2,"cost":2500,"time":20,"mana_prod":30,"wall":"#2a1a14","accent":"#ff7a1a","desc":"Membakar jiwa untuk 30 Mana. Hanya di kedalaman B2+.","props":[["furnace",0.5,1.0],["fire",0.15,1.0]]},
-  {"id":"ossuary_pump","name":"Pompa Osuarium","cat":"utility","zone":"below","max_level":-2,"cost":2500,"time":20,"blood_prod":30,"wall":"#2c1a1c","accent":"#ff3044","desc":"Memeras 30 Darah dari tulang tua. Hanya di B2+.","props":[["pump",0.45,1.0],["bones",0.85,1.0]]},
-  {"id":"warding_circle","name":"Lingkaran Penangkal","cat":"utility","zone":"below","cost":1800,"time":14,"ward":0.25,"mana":2,"wall":"#18202a","accent":"#7affd0","desc":"Mengurangi kejadian darurat dan kerusakan 25%.","props":[["rune_circle",0.5,1.0]]},
-  {"id":"gargoyle_roost","name":"Sarang Gargoyle","cat":"utility","zone":"below","cost":1500,"time":12,"workers":1,"mana":1,"wall":"#24242a","accent":"#9a9aa8","desc":"+1 pekerja gargoyle permanen.","props":[["gargoyle",0.3,1.0],["gargoyle",0.7,1.0]]},
-
-  {"id":"catacomb_gate","name":"Gerbang Katakomba","cat":"landmark","zone":"below","max_level":-3,"width":3,"unique":true,"cost":20000,"time":60,"income":60,"visitors":30,"mana":4,"blood":2,"wall":"#1e1a22","accent":"#b0ff6a","desc":"LANDMARK. Jalur bawah tanah: +30 pengunjung untuk semua toko.","props":[["torch",0.1,0.7],["gate",0.5,1.0],["torch",0.9,0.7],["skull",0.3,1.0],["skull",0.7,1.0]]},
-  {"id":"hall_relics","name":"Aula Relik Kuno","cat":"landmark","zone":"above","min_level":4,"width":3,"unique":true,"cost":15000,"time":50,"income":45,"global_happy":5,"mana":4,"blood":0,"wall":"#2a2430","accent":"#e8c070","desc":"LANDMARK (museum). +5 kebahagiaan seluruh menara.","props":[["relic_case",0.15,1.0],["statue",0.38,1.0],["relic_case",0.62,1.0],["statue",0.85,1.0],["banner",0.5,1.0]]},
-  {"id":"throne_bones","name":"Singgasana Tulang","cat":"landmark","zone":"above","min_level":8,"width":3,"unique":true,"cost":40000,"time":80,"income":90,"global_income":0.1,"mana":5,"blood":3,"wall":"#24161a","accent":"#f0e0b0","desc":"LANDMARK. +10% semua pendapatan.","props":[["banner",0.15,1.0],["bones",0.3,1.0],["throne",0.5,1.0],["bones",0.7,1.0],["banner",0.85,1.0]]},
-  {"id":"sky_crypt_pool","name":"Kolam Kripta Langit","cat":"landmark","zone":"above","min_level":12,"width":3,"unique":true,"cost":80000,"time":100,"income":160,"global_happy":10,"mana":4,"blood":8,"wall":"#141c2c","accent":"#5ad0ff","desc":"LANDMARK (kolam atap). +10 kebahagiaan seluruh menara.","props":[["window_arch",0.15,0.9],["pool",0.5,1.0],["window_arch",0.85,0.9],["moon",0.5,0.35]]},
-  {"id":"blood_moon_altar","name":"Altar Bulan Darah","cat":"landmark","zone":"above","min_level":18,"width":3,"unique":true,"cost":200000,"time":140,"income":400,"global_income":0.2,"shards_per_min":1,"mana":8,"blood":8,"wall":"#200c14","accent":"#ff2a4a","desc":"LANDMARK puncak. +20% pendapatan dan 1 Pecahan Jiwa per menit.","props":[["moon",0.5,0.3],["crystal",0.2,1.0],["altar",0.5,1.0],["crystal",0.8,1.0],["candle",0.35,1.0],["candle",0.65,1.0]]}
+ {
+  "id": "cultist_cell",
+  "name": "Cultist Cell",
+  "cat": "dwelling",
+  "zone": "above",
+  "cost": 250,
+  "time": 6,
+  "residents": 4,
+  "rent": 0.6,
+  "mana": 1,
+  "blood": 1,
+  "likes": [
+   "tavern",
+   "chapel_ash",
+   "cursed_smithy"
+  ],
+  "wall": "#3a2a3f",
+  "accent": "#b8433a",
+  "desc": "Cramped quarters for the faithful. Cheap, crowded, always craving entertainment.",
+  "props": [
+   [
+    "bed",
+    0.22,
+    1.0
+   ],
+   [
+    "candle",
+    0.5,
+    1.0
+   ],
+   [
+    "bed",
+    0.78,
+    1.0
+   ],
+   [
+    "banner",
+    0.5,
+    1.0
+   ]
+  ],
+  "yields": [
+   "black_wax",
+   "shroud_cloth"
+  ],
+  "width": 2
+ },
+ {
+  "id": "witch_loft",
+  "name": "Witch Loft",
+  "cat": "dwelling",
+  "zone": "above",
+  "cost": 600,
+  "time": 10,
+  "residents": 3,
+  "rent": 1.4,
+  "mana": 2,
+  "blood": 1,
+  "likes": [
+   "apothecary",
+   "shadow_garden",
+   "alchemy_lab"
+  ],
+  "wall": "#2d3a2c",
+  "accent": "#7fd36a",
+  "desc": "Witches pay high rent when potion ingredients are close by.",
+  "props": [
+   [
+    "potion_shelf",
+    0.2,
+    1.0
+   ],
+   [
+    "cauldron",
+    0.55,
+    1.0
+   ],
+   [
+    "candle",
+    0.85,
+    1.0
+   ]
+  ],
+  "yields": [
+   "grave_moss",
+   "mandrake_root"
+  ],
+  "width": 2
+ },
+ {
+  "id": "vampire_crypt",
+  "name": "Vampire Coffin Suite",
+  "cat": "dwelling",
+  "zone": "any",
+  "cost": 1200,
+  "time": 14,
+  "residents": 3,
+  "rent": 2.6,
+  "mana": 1,
+  "blood": 3,
+  "nocturnal": true,
+  "likes": [
+   "blood_bath",
+   "bone_market",
+   "soul_bank"
+  ],
+  "wall": "#3b1820",
+  "accent": "#e0283c",
+  "desc": "Nocturnal tenants: rent rises 50% at night.",
+  "props": [
+   [
+    "coffin",
+    0.22,
+    1.0
+   ],
+   [
+    "candelabra",
+    0.5,
+    1.0
+   ],
+   [
+    "coffin",
+    0.78,
+    1.0
+   ],
+   [
+    "window_arch",
+    0.5,
+    0.9
+   ]
+  ],
+  "yields": [
+   "vampire_fang",
+   "rat_blood"
+  ],
+  "width": 2
+ },
+ {
+  "id": "necro_study",
+  "name": "Necromancer Study",
+  "cat": "dwelling",
+  "zone": "above",
+  "min_level": 4,
+  "cost": 2500,
+  "time": 20,
+  "residents": 2,
+  "rent": 6,
+  "mana": 3,
+  "blood": 1,
+  "likes": [
+   "grimoire_shop",
+   "alchemy_lab",
+   "raven_post"
+  ],
+  "wall": "#232b38",
+  "accent": "#6ad0d8",
+  "desc": "Necromancers need silence and forbidden books.",
+  "props": [
+   [
+    "bookshelf",
+    0.18,
+    1.0
+   ],
+   [
+    "desk",
+    0.55,
+    1.0
+   ],
+   [
+    "skull",
+    0.55,
+    0.72
+   ],
+   [
+    "candle",
+    0.85,
+    1.0
+   ]
+  ],
+  "yields": [
+   "grimoire_ink",
+   "soul_ash"
+  ],
+  "width": 2
+ },
+ {
+  "id": "wraith_hall",
+  "name": "Hall of Wraiths",
+  "cat": "dwelling",
+  "zone": "above",
+  "min_level": 6,
+  "cost": 5000,
+  "time": 26,
+  "residents": 6,
+  "rent": 3.12,
+  "mana": 2,
+  "blood": 0,
+  "likes": [
+   "chapel_ash",
+   "bard_hall",
+   "raven_post"
+  ],
+  "wall": "#2a3140",
+  "accent": "#b9d6ff",
+  "desc": "Many spirits share one hall. Needs no blood at all.",
+  "props": [
+   [
+    "chains",
+    0.1,
+    0.25
+   ],
+   [
+    "ghost",
+    0.3,
+    0.85
+   ],
+   [
+    "ghost",
+    0.55,
+    0.8
+   ],
+   [
+    "ghost",
+    0.78,
+    0.88
+   ],
+   [
+    "chains",
+    0.92,
+    0.25
+   ]
+  ],
+  "yields": [
+   "wraith_silk",
+   "banshee_tear"
+  ],
+  "width": 3
+ },
+ {
+  "id": "lich_penthouse",
+  "name": "Lich Penthouse",
+  "cat": "dwelling",
+  "zone": "above",
+  "min_level": 10,
+  "cost": 12000,
+  "time": 40,
+  "residents": 2,
+  "rent": 28.6,
+  "mana": 5,
+  "blood": 2,
+  "likes": [
+   "hall_relics",
+   "throne_bones",
+   "soul_bank"
+  ],
+  "wall": "#1f1830",
+  "accent": "#c49bff",
+  "desc": "The finest home for an undead king. Must be high up.",
+  "props": [
+   [
+    "window_arch",
+    0.15,
+    0.9
+   ],
+   [
+    "banner",
+    0.33,
+    1.0
+   ],
+   [
+    "crystal",
+    0.5,
+    1.0
+   ],
+   [
+    "throne",
+    0.72,
+    1.0
+   ],
+   [
+    "window_arch",
+    0.9,
+    0.9
+   ]
+  ],
+  "yields": [
+   "lich_crown",
+   "shadow_essence"
+  ],
+  "width": 3
+ },
+ {
+  "id": "apothecary",
+  "name": "Poison Apothecary",
+  "cat": "commerce",
+  "zone": "above",
+  "cost": 400,
+  "time": 8,
+  "income": 3,
+  "mana": 1,
+  "blood": 2,
+  "likes": [
+   "witch_loft",
+   "alchemy_lab"
+  ],
+  "wall": "#24352f",
+  "accent": "#57c48a",
+  "desc": "Sells poisons and antidotes. Thrives next to witches.",
+  "props": [
+   [
+    "potion_shelf",
+    0.3,
+    1.0
+   ],
+   [
+    "candle",
+    0.76,
+    1.0
+   ]
+  ],
+  "yields": [
+   "grave_moss",
+   "mandrake_root"
+  ],
+  "width": 1
+ },
+ {
+  "id": "tavern",
+  "name": "Tavern of Lost Souls",
+  "cat": "commerce",
+  "zone": "any",
+  "cost": 700,
+  "time": 10,
+  "income": 5.85,
+  "mana": 1,
+  "blood": 2,
+  "likes": [
+   "cultist_cell",
+   "bard_hall",
+   "fighting_pit"
+  ],
+  "wall": "#3a2718",
+  "accent": "#f0a040",
+  "desc": "Black ale and grim tales. Cultists love it here.",
+  "props": [
+   [
+    "barrel",
+    0.08,
+    1.0
+   ],
+   [
+    "table",
+    0.3,
+    1.0
+   ],
+   [
+    "candle",
+    0.3,
+    0.74
+   ],
+   [
+    "table",
+    0.62,
+    1.0
+   ],
+   [
+    "candle",
+    0.62,
+    0.74
+   ],
+   [
+    "barrel",
+    0.9,
+    1.0
+   ],
+   [
+    "banner",
+    0.46,
+    1.0
+   ]
+  ],
+  "yields": [
+   "rat_blood",
+   "black_wax"
+  ],
+  "width": 3
+ },
+ {
+  "id": "cursed_smithy",
+  "name": "Cursed Smithy",
+  "cat": "commerce",
+  "zone": "any",
+  "cost": 1100,
+  "time": 12,
+  "income": 6,
+  "mana": 3,
+  "blood": 1,
+  "likes": [
+   "fighting_pit",
+   "cultist_cell"
+  ],
+  "wall": "#2e2622",
+  "accent": "#ff6a2a",
+  "desc": "Whispering swords and haunted armor.",
+  "props": [
+   [
+    "fire",
+    0.2,
+    1.0
+   ],
+   [
+    "anvil",
+    0.5,
+    1.0
+   ],
+   [
+    "weapon_rack",
+    0.82,
+    1.0
+   ]
+  ],
+  "yields": [
+   "rusty_iron",
+   "golem_heart"
+  ],
+  "width": 2
+ },
+ {
+  "id": "bone_market",
+  "name": "Bone Market",
+  "cat": "commerce",
+  "zone": "any",
+  "cost": 1600,
+  "time": 14,
+  "income": 8,
+  "mana": 1,
+  "blood": 1,
+  "likes": [
+   "vampire_crypt",
+   "ossuary_pump"
+  ],
+  "wall": "#36302a",
+  "accent": "#e8dcc0",
+  "desc": "Fresh bones, every single day.",
+  "props": [
+   [
+    "bones",
+    0.2,
+    1.0
+   ],
+   [
+    "counter",
+    0.55,
+    1.0
+   ],
+   [
+    "skull",
+    0.48,
+    0.72
+   ],
+   [
+    "skull",
+    0.62,
+    0.72
+   ]
+  ],
+  "yields": [
+   "bone",
+   "ghoul_eye"
+  ],
+  "width": 2
+ },
+ {
+  "id": "raven_post",
+  "name": "Raven Post",
+  "cat": "commerce",
+  "zone": "above",
+  "cost": 900,
+  "time": 9,
+  "income": 5,
+  "mana": 1,
+  "blood": 0,
+  "likes": [
+   "grimoire_shop",
+   "wraith_hall",
+   "necro_study"
+  ],
+  "wall": "#262833",
+  "accent": "#9aa4c8",
+  "desc": "Curses delivered by raven.",
+  "props": [
+   [
+    "cage",
+    0.28,
+    0.3
+   ],
+   [
+    "raven",
+    0.28,
+    0.55
+   ],
+   [
+    "counter",
+    0.62,
+    1.0
+   ],
+   [
+    "raven",
+    0.7,
+    0.72
+   ]
+  ],
+  "yields": [
+   "raven_feather",
+   "tomb_dust"
+  ],
+  "width": 1
+ },
+ {
+  "id": "grimoire_shop",
+  "name": "Grimoire Shop",
+  "cat": "commerce",
+  "zone": "above",
+  "cost": 2400,
+  "time": 16,
+  "income": 11,
+  "mana": 2,
+  "blood": 0,
+  "likes": [
+   "necro_study",
+   "raven_post"
+  ],
+  "wall": "#2a2238",
+  "accent": "#a882ff",
+  "desc": "Rare spellbooks. Necromancers are loyal customers.",
+  "props": [
+   [
+    "bookshelf",
+    0.18,
+    1.0
+   ],
+   [
+    "bookshelf",
+    0.5,
+    1.0
+   ],
+   [
+    "counter",
+    0.82,
+    1.0
+   ]
+  ],
+  "yields": [
+   "grimoire_ink",
+   "raven_feather"
+  ],
+  "width": 2
+ },
+ {
+  "id": "alchemy_lab",
+  "name": "Alchemy Lab",
+  "cat": "commerce",
+  "zone": "above",
+  "min_level": 3,
+  "cost": 4000,
+  "time": 22,
+  "income": 23.4,
+  "mana": 4,
+  "blood": 2,
+  "likes": [
+   "apothecary",
+   "necro_study",
+   "witch_loft"
+  ],
+  "wall": "#20302e",
+  "accent": "#4ff0c8",
+  "desc": "Turns lead into gold... sometimes explodes. Boosts alchemy luck.",
+  "props": [
+   [
+    "cauldron",
+    0.15,
+    1.0
+   ],
+   [
+    "crystal",
+    0.4,
+    1.0
+   ],
+   [
+    "potion_shelf",
+    0.62,
+    1.0
+   ],
+   [
+    "cauldron",
+    0.85,
+    1.0
+   ]
+  ],
+  "yields": [
+   "mana_crystal",
+   "shadow_essence"
+  ],
+  "width": 3
+ },
+ {
+  "id": "soul_bank",
+  "name": "Soul Bank",
+  "cat": "commerce",
+  "zone": "above",
+  "min_level": 8,
+  "cost": 9000,
+  "time": 32,
+  "income": 49.4,
+  "mana": 3,
+  "blood": 1,
+  "likes": [
+   "lich_penthouse",
+   "vampire_crypt"
+  ],
+  "wall": "#2c2a1c",
+  "accent": "#ffd34a",
+  "desc": "Stores souls at a generous interest rate.",
+  "props": [
+   [
+    "vault",
+    0.15,
+    1.0
+   ],
+   [
+    "vault",
+    0.36,
+    1.0
+   ],
+   [
+    "crystal",
+    0.56,
+    1.0
+   ],
+   [
+    "counter",
+    0.82,
+    1.0
+   ]
+  ],
+  "yields": [
+   "soul_ash",
+   "moon_blood"
+  ],
+  "width": 3
+ },
+ {
+  "id": "shadow_garden",
+  "name": "Shadow Garden",
+  "cat": "leisure",
+  "zone": "above",
+  "cost": 500,
+  "time": 8,
+  "income": 0.5,
+  "happy": 15,
+  "mana": 1,
+  "blood": 2,
+  "likes": [
+   "witch_loft"
+  ],
+  "wall": "#1c2a24",
+  "accent": "#5fae6b",
+  "desc": "Withered plants that soothe the soul. +Happiness to neighbors.",
+  "props": [
+   [
+    "plant",
+    0.25,
+    1.0
+   ],
+   [
+    "statue",
+    0.7,
+    1.0
+   ]
+  ],
+  "yields": [
+   "grave_moss",
+   "mandrake_root"
+  ],
+  "width": 1
+ },
+ {
+  "id": "chapel_ash",
+  "name": "Chapel of Ash",
+  "cat": "leisure",
+  "zone": "any",
+  "cost": 900,
+  "time": 10,
+  "income": 1,
+  "happy": 18,
+  "mana": 1,
+  "blood": 0,
+  "likes": [
+   "cultist_cell",
+   "wraith_hall"
+  ],
+  "wall": "#2b2630",
+  "accent": "#d8c8a8",
+  "desc": "Prayers to a forgotten god.",
+  "props": [
+   [
+    "window_arch",
+    0.5,
+    0.92
+   ],
+   [
+    "candle",
+    0.25,
+    1.0
+   ],
+   [
+    "altar",
+    0.5,
+    1.0
+   ],
+   [
+    "candle",
+    0.75,
+    1.0
+   ]
+  ],
+  "yields": [
+   "tomb_dust",
+   "soul_ash"
+  ],
+  "width": 2
+ },
+ {
+  "id": "blood_bath",
+  "name": "Blood Bath",
+  "cat": "leisure",
+  "zone": "any",
+  "cost": 1500,
+  "time": 14,
+  "income": 2.6,
+  "happy": 20,
+  "mana": 1,
+  "blood": 4,
+  "likes": [
+   "vampire_crypt"
+  ],
+  "wall": "#2a1418",
+  "accent": "#c0182c",
+  "desc": "Relaxation, vampire-noble style. Thirsty for blood.",
+  "props": [
+   [
+    "candle",
+    0.07,
+    1.0
+   ],
+   [
+    "pool",
+    0.36,
+    1.0
+   ],
+   [
+    "statue",
+    0.78,
+    1.0
+   ],
+   [
+    "candle",
+    0.93,
+    1.0
+   ]
+  ],
+  "yields": [
+   "rat_blood",
+   "moon_blood"
+  ],
+  "width": 3
+ },
+ {
+  "id": "fighting_pit",
+  "name": "Bone Arena",
+  "cat": "leisure",
+  "zone": "any",
+  "cost": 2000,
+  "time": 16,
+  "income": 5.2,
+  "happy": 15,
+  "mana": 2,
+  "blood": 1,
+  "likes": [
+   "cursed_smithy",
+   "tavern"
+  ],
+  "wall": "#33281f",
+  "accent": "#d88a3a",
+  "desc": "Skeletons fight for the crowd's amusement.",
+  "props": [
+   [
+    "banner",
+    0.12,
+    1.0
+   ],
+   [
+    "bones",
+    0.35,
+    1.0
+   ],
+   [
+    "cage",
+    0.55,
+    0.3
+   ],
+   [
+    "weapon_rack",
+    0.75,
+    1.0
+   ],
+   [
+    "banner",
+    0.9,
+    1.0
+   ]
+  ],
+  "yields": [
+   "bone",
+   "rusty_iron"
+  ],
+  "width": 3
+ },
+ {
+  "id": "bard_hall",
+  "name": "Hall of Lament",
+  "cat": "leisure",
+  "zone": "above",
+  "cost": 3000,
+  "time": 18,
+  "income": 3.9,
+  "happy": 25,
+  "mana": 2,
+  "blood": 0,
+  "likes": [
+   "tavern",
+   "wraith_hall"
+  ],
+  "wall": "#2a2034",
+  "accent": "#e07ad0",
+  "desc": "Mournful songs that strangely make people happy.",
+  "props": [
+   [
+    "lute",
+    0.18,
+    1.0
+   ],
+   [
+    "table",
+    0.45,
+    1.0
+   ],
+   [
+    "candle",
+    0.45,
+    0.74
+   ],
+   [
+    "table",
+    0.75,
+    1.0
+   ],
+   [
+    "candle",
+    0.75,
+    0.74
+   ]
+  ],
+  "yields": [
+   "wraith_silk",
+   "raven_feather"
+  ],
+  "width": 3
+ },
+ {
+  "id": "mana_well",
+  "name": "Mana Well",
+  "cat": "utility",
+  "zone": "below",
+  "cost": 300,
+  "time": 6,
+  "mana_prod": 8,
+  "wall": "#1a2236",
+  "accent": "#4aa8ff",
+  "desc": "Produces 8 Mana (your power supply).",
+  "props": [
+   [
+    "well",
+    0.5,
+    1.0
+   ]
+  ],
+  "yields": [
+   "mana_crystal",
+   "tomb_dust"
+  ],
+  "width": 1
+ },
+ {
+  "id": "blood_cistern",
+  "name": "Blood Cistern",
+  "cat": "utility",
+  "zone": "below",
+  "cost": 300,
+  "time": 6,
+  "blood_prod": 8,
+  "wall": "#2a1418",
+  "accent": "#d02030",
+  "desc": "Produces 8 Blood (your water supply).",
+  "props": [
+   [
+    "tank",
+    0.5,
+    1.0
+   ]
+  ],
+  "yields": [
+   "rat_blood",
+   "bone"
+  ],
+  "width": 1
+ },
+ {
+  "id": "soul_forge",
+  "name": "Soul Forge",
+  "cat": "utility",
+  "zone": "below",
+  "max_level": -2,
+  "cost": 2500,
+  "time": 20,
+  "mana_prod": 30,
+  "wall": "#2a1a14",
+  "accent": "#ff7a1a",
+  "desc": "Burns souls for 30 Mana. Depth B2 or lower.",
+  "props": [
+   [
+    "fire",
+    0.12,
+    1.0
+   ],
+   [
+    "furnace",
+    0.5,
+    1.0
+   ],
+   [
+    "fire",
+    0.88,
+    1.0
+   ]
+  ],
+  "yields": [
+   "soul_ash",
+   "mana_crystal"
+  ],
+  "width": 3
+ },
+ {
+  "id": "ossuary_pump",
+  "name": "Ossuary Pump",
+  "cat": "utility",
+  "zone": "below",
+  "max_level": -2,
+  "cost": 2500,
+  "time": 20,
+  "blood_prod": 30,
+  "wall": "#2c1a1c",
+  "accent": "#ff3044",
+  "desc": "Squeezes 30 Blood from old bones. Depth B2 or lower.",
+  "props": [
+   [
+    "pump",
+    0.45,
+    1.0
+   ],
+   [
+    "bones",
+    0.85,
+    1.0
+   ]
+  ],
+  "yields": [
+   "bone",
+   "moon_blood"
+  ],
+  "width": 2
+ },
+ {
+  "id": "warding_circle",
+  "name": "Warding Circle",
+  "cat": "utility",
+  "zone": "below",
+  "cost": 1800,
+  "time": 14,
+  "ward": 0.25,
+  "mana": 2,
+  "wall": "#18202a",
+  "accent": "#7affd0",
+  "desc": "Reduces emergencies and decay by 25%.",
+  "props": [
+   [
+    "candle",
+    0.12,
+    1.0
+   ],
+   [
+    "rune_circle",
+    0.5,
+    1.0
+   ],
+   [
+    "candle",
+    0.88,
+    1.0
+   ]
+  ],
+  "yields": [
+   "tomb_dust",
+   "shadow_essence"
+  ],
+  "width": 3
+ },
+ {
+  "id": "gargoyle_roost",
+  "name": "Gargoyle Roost",
+  "cat": "utility",
+  "zone": "below",
+  "cost": 1500,
+  "time": 12,
+  "workers": 1,
+  "mana": 1,
+  "wall": "#24242a",
+  "accent": "#9a9aa8",
+  "desc": "+1 permanent gargoyle worker.",
+  "props": [
+   [
+    "gargoyle",
+    0.5,
+    1.0
+   ]
+  ],
+  "yields": [
+   "rusty_iron",
+   "golem_heart"
+  ],
+  "width": 1
+ },
+ {
+  "id": "catacomb_gate",
+  "name": "Catacomb Gate",
+  "cat": "landmark",
+  "zone": "below",
+  "max_level": -3,
+  "width": 6,
+  "unique": true,
+  "cost": 20000,
+  "time": 60,
+  "income": 60,
+  "visitors": 30,
+  "mana": 4,
+  "blood": 2,
+  "wall": "#1e1a22",
+  "accent": "#b0ff6a",
+  "desc": "LANDMARK. Underground passage: +30 visitors for every shop.",
+  "props": [
+   [
+    "torch",
+    0.1,
+    0.7
+   ],
+   [
+    "gate",
+    0.5,
+    1.0
+   ],
+   [
+    "torch",
+    0.9,
+    0.7
+   ],
+   [
+    "skull",
+    0.3,
+    1.0
+   ],
+   [
+    "skull",
+    0.7,
+    1.0
+   ]
+  ],
+  "yields": [
+   "ghoul_eye",
+   "dead_star"
+  ]
+ },
+ {
+  "id": "hall_relics",
+  "name": "Hall of Relics",
+  "cat": "landmark",
+  "zone": "above",
+  "min_level": 4,
+  "width": 6,
+  "unique": true,
+  "cost": 15000,
+  "time": 50,
+  "income": 45,
+  "global_happy": 5,
+  "mana": 4,
+  "blood": 0,
+  "wall": "#2a2430",
+  "accent": "#e8c070",
+  "desc": "LANDMARK (museum). +5 happiness tower-wide, +2 relic slots.",
+  "props": [
+   [
+    "relic_case",
+    0.15,
+    1.0
+   ],
+   [
+    "statue",
+    0.38,
+    1.0
+   ],
+   [
+    "relic_case",
+    0.62,
+    1.0
+   ],
+   [
+    "statue",
+    0.85,
+    1.0
+   ],
+   [
+    "banner",
+    0.5,
+    1.0
+   ]
+  ],
+  "yields": [
+   "lich_crown",
+   "grimoire_ink"
+  ]
+ },
+ {
+  "id": "throne_bones",
+  "name": "Throne of Bones",
+  "cat": "landmark",
+  "zone": "above",
+  "min_level": 8,
+  "width": 6,
+  "unique": true,
+  "cost": 40000,
+  "time": 80,
+  "income": 90,
+  "global_income": 0.1,
+  "mana": 5,
+  "blood": 3,
+  "wall": "#24161a",
+  "accent": "#f0e0b0",
+  "desc": "LANDMARK. +10% to all income.",
+  "props": [
+   [
+    "banner",
+    0.15,
+    1.0
+   ],
+   [
+    "bones",
+    0.3,
+    1.0
+   ],
+   [
+    "throne",
+    0.5,
+    1.0
+   ],
+   [
+    "bones",
+    0.7,
+    1.0
+   ],
+   [
+    "banner",
+    0.85,
+    1.0
+   ]
+  ],
+  "yields": [
+   "bone",
+   "lich_crown"
+  ]
+ },
+ {
+  "id": "sky_crypt_pool",
+  "name": "Sky Crypt Pool",
+  "cat": "landmark",
+  "zone": "above",
+  "min_level": 12,
+  "width": 6,
+  "unique": true,
+  "cost": 80000,
+  "time": 100,
+  "income": 160,
+  "global_happy": 10,
+  "mana": 4,
+  "blood": 8,
+  "wall": "#141c2c",
+  "accent": "#5ad0ff",
+  "desc": "LANDMARK (rooftop pool). +10 happiness tower-wide.",
+  "props": [
+   [
+    "window_arch",
+    0.15,
+    0.9
+   ],
+   [
+    "pool",
+    0.5,
+    1.0
+   ],
+   [
+    "window_arch",
+    0.85,
+    0.9
+   ],
+   [
+    "moon",
+    0.5,
+    0.35
+   ]
+  ],
+  "yields": [
+   "moon_blood",
+   "dead_star"
+  ]
+ },
+ {
+  "id": "blood_moon_altar",
+  "name": "Blood Moon Altar",
+  "cat": "landmark",
+  "zone": "above",
+  "min_level": 18,
+  "width": 6,
+  "unique": true,
+  "cost": 200000,
+  "time": 140,
+  "income": 400,
+  "global_income": 0.2,
+  "shards_per_min": 1,
+  "mana": 8,
+  "blood": 8,
+  "wall": "#200c14",
+  "accent": "#ff2a4a",
+  "desc": "LANDMARK summit. +20% income and 1 Soul Shard per minute.",
+  "props": [
+   [
+    "moon",
+    0.5,
+    0.3
+   ],
+   [
+    "crystal",
+    0.2,
+    1.0
+   ],
+   [
+    "altar",
+    0.5,
+    1.0
+   ],
+   [
+    "crystal",
+    0.8,
+    1.0
+   ],
+   [
+    "candle",
+    0.35,
+    1.0
+   ],
+   [
+    "candle",
+    0.65,
+    1.0
+   ]
+  ],
+  "yields": [
+   "dead_star",
+   "moon_blood"
+  ]
+ }
 ]

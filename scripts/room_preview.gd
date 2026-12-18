@@ -20,7 +20,7 @@ func _draw() -> void:
 	var accent := Color(String(d.get("accent", "#ffffff")))
 	var w := float(Game.room_width(room_id))
 	# render at native room size then scale down to the control
-	var native := Vector2(186.0 * w, 130.0)
+	var native := Vector2(93.0 * w, 130.0)
 	var sc := minf(size.x / native.x, size.y / native.y)
 	var off := (size - native * sc) * 0.5
 	draw_set_transform(off, 0.0, Vector2(sc, sc))

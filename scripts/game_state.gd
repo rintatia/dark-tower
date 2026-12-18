@@ -1,19 +1,24 @@
 extends Node
 ## Dark Tower — simulation core (autoload "Game").
-## Pure game logic: economy, utilities, happiness, decay, emergencies,
-## construction jobs, quests, rating, offline progress and saving.
+## Economy, utilities, happiness, decay, emergencies, construction, Tower
+## Level & unlocks, materials, farming, alchemy, market, endless quests,
+## dungeon torches, offline progress and saving. No ads, no purchases:
+## every resource is earned inside the tower.
 
 signal changed
 signal toast(message: String)
 signal emergency_started(key: String)
 signal job_finished(kind: String, level: int)
+signal level_up(level: int, unlocked: Array)
+signal quest_completed(quest: Dictionary)
+signal item_gained(id: String, count: int)
 
 const SAVE_PATH := "user://dark_tower_save.json"
 const BACKUP_PATH := "user://dark_tower_save.bak"
 const PREVIOUS_BACKUP_PATH := "user://dark_tower_save.bak2"
-const SCHEMA_VERSION := 1
+const SCHEMA_VERSION := 2
 const AUTOSAVE_INTERVAL_SECONDS := 30.0
-const SLOTS := 3
+const SLOTS := 6
 const SIM_STEP := 0.5
 const DAY_LENGTH := 180.0
 const MAX_OFFLINE_SECONDS := 8.0 * 3600.0
@@ -22,16 +27,23 @@ const DECAY_PER_SEC := 0.06
 const EMERGENCY_CHANCE_PER_SEC := 0.006
 const EMERGENCY_TIME := 25.0
 const MAX_WORKERS := 8
+const TORCH_REGEN_SECONDS := 600.0
+const HARVEST_INTERVAL := 45.0
+const MARKET_REFRESH := 600.0
+const ACTIVE_QUESTS := 3
+const RARITY_VALUE := [20.0, 120.0, 600.0, 3000.0, 15000.0]
 
 const EMERGENCIES := {
-	"ghoul": "Wabah Ghoul",
-	"hellfire": "Api Neraka",
-	"poltergeist": "Amukan Poltergeist",
-	"blood_leak": "Kebocoran Darah",
+	"ghoul": "Ghoul Outbreak",
+	"hellfire": "Hellfire",
+	"poltergeist": "Poltergeist Rampage",
+	"blood_leak": "Blood Leak",
 }
 
 var rooms_data: Dictionary = {}
 var room_order: Array[String] = []
+var items_data: Dictionary = {}
+var base_item_ids: Array[String] = []
 
 # --- persistent state ---
 var gold: float = 2500.0
@@ -42,16 +54,30 @@ var rooms: Dictionary = {}
 var jobs: Array = []
 var workers: int = 2
 var lift_level: int = 1
-var quest_index: int = 0
 var time_of_day: float = 0.35
 var play_time: float = 0.0
-var stats: Dictionary = {"repairs": 0, "responds": 0, "built": 0, "earned": 0.0}
+var stats: Dictionary = {}
 var shard_timer: float = 0.0
 var torches: int = 3
 var torch_timer: float = 0.0
 var dungeon_best: int = 0
-
-const TORCH_REGEN_SECONDS := 600.0
+var tower_level: int = 1
+var xp: float = 0.0
+var inventory: Dictionary = {}
+var custom_items: Dictionary = {}
+var custom_rooms: Dictionary = {}
+var codex: Dictionary = {}
+var relics: Array = []
+var buffs: Array = []
+var plots: Array = []
+var market_stock: Array = []
+var market_timer: float = 0.0
+var market_demand: Dictionary = {}
+var quests: Array = []
+var prologue_index: int = 0
+var quests_done: int = 0
+var harvest_timer: float = 0.0
+var collection_claimed: Dictionary = {}
 
 # --- derived (recomputed every step) ---
 var mana_supply: float = 0.0
@@ -69,6 +95,7 @@ var global_happy: float = 0.0
 var ward: float = 0.0
 var bonus_workers: int = 0
 var room_income: Dictionary = {}
+var mods: Dictionary = {}
 
 var offline_report: Dictionary = {}
 var _acc: float = 0.0
@@ -84,22 +111,44 @@ func _ready() -> void:
 	recompute()
 
 func _load_data() -> void:
-	var f := FileAccess.open("res://data/rooms.json", FileAccess.READ)
-	if f == null:
-		push_error("rooms.json missing")
-		return
-	var parsed: Variant = JSON.parse_string(f.get_as_text())
-	if not (parsed is Array):
-		push_error("rooms.json invalid")
-		return
 	rooms_data.clear()
 	room_order.clear()
-	for entry in parsed:
+	items_data.clear()
+	base_item_ids.clear()
+	var base: Array = _read_json("res://data/rooms.json")
+	for entry in base:
 		var d: Dictionary = entry
-		rooms_data[String(d["id"])] = d
-		room_order.append(String(d["id"]))
+		d["unlock"] = int(DarkContent.BASE_UNLOCK.get(String(d["id"]), 1))
+		d["tier"] = 1
+		d["base"] = String(d["id"])
+		_register_room(d)
+	for d in DarkContent.generate_tiers(base):
+		_register_room(d)
+	for entry in _read_json("res://data/items.json"):
+		var it: Dictionary = entry
+		items_data[String(it["id"])] = it
+		base_item_ids.append(String(it["id"]))
+
+func _register_room(d: Dictionary) -> void:
+	var id := String(d["id"])
+	if not rooms_data.has(id):
+		room_order.append(id)
+	rooms_data[id] = d
+
+func _read_json(path: String) -> Array:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		push_error("missing " + path)
+		return []
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	return parsed if parsed is Array else []
 
 func new_game() -> void:
+	for id in custom_rooms:
+		rooms_data.erase(id)
+		room_order.erase(id)
+	for id in custom_items:
+		items_data.erase(id)
 	gold = 2500.0
 	shards = 3
 	top = 1
@@ -108,18 +157,35 @@ func new_game() -> void:
 	jobs = []
 	workers = 2
 	lift_level = 1
-	quest_index = 0
 	time_of_day = 0.35
 	play_time = 0.0
-	stats = {"repairs": 0, "responds": 0, "built": 0, "earned": 0.0}
+	stats = {}
 	torches = 3
 	torch_timer = 0.0
 	dungeon_best = 0
-	# Starter crypt: one mana well and one blood cistern, already finished.
+	tower_level = 1
+	xp = 0.0
+	inventory = {"moss_spores": 3, "mandrake_seed": 1, "bone": 2, "black_wax": 2}
+	custom_items = {}
+	custom_rooms = {}
+	codex = {}
+	relics = []
+	buffs = []
+	plots = []
+	for i in range(2):
+		plots.append({"seed": "", "left": 0.0, "total": 0.0})
+	market_timer = 0.0
+	harvest_timer = 0.0
+	collection_claimed = {}
+	quests = []
+	prologue_index = 0
+	quests_done = 0
 	_put_room("mana_well", -1, 0, false)
 	_put_room("blood_cistern", -1, 1, false)
 	_put_room("cultist_cell", 1, 0, false)
 	recompute()
+	_refresh_market()
+	_fill_quests()
 
 # ---------------------------------------------------------------- helpers
 static func key_of(level: int, slot: int) -> String:
@@ -127,6 +193,9 @@ static func key_of(level: int, slot: int) -> String:
 
 func room_def(id: String) -> Dictionary:
 	return rooms_data.get(id, {})
+
+func item_def(id: String) -> Dictionary:
+	return items_data.get(id, {})
 
 func def_num(d: Dictionary, field: String, fallback: float = 0.0) -> float:
 	return float(d.get(field, fallback))
@@ -136,7 +205,7 @@ func room_width(id: String) -> int:
 
 func floor_label(level: int) -> String:
 	if level == 0:
-		return "Gerbang"
+		return "Gate"
 	if level < 0:
 		return "B%d" % (-level)
 	return "L%d" % level
@@ -144,7 +213,6 @@ func floor_label(level: int) -> String:
 func floor_exists(level: int) -> bool:
 	return level >= bottom and level <= top
 
-## Returns the room key occupying a slot, or "" if empty.
 func occupant(level: int, slot: int) -> String:
 	for s in range(slot, -1, -1):
 		var k := key_of(level, s)
@@ -166,6 +234,15 @@ func count_rooms(id: String, finished_only: bool = false) -> int:
 			n += 1
 	return n
 
+## Counts finished rooms of an archetype across all tiers (e.g. every Chapel).
+func count_family(base_id: String) -> int:
+	var n := 0
+	for k in rooms:
+		var r: Dictionary = rooms[k]
+		if is_finished(r) and String(room_def(String(r["id"])).get("base", "")) == base_id:
+			n += 1
+	return n
+
 func is_night() -> bool:
 	return time_of_day < 0.22 or time_of_day > 0.78
 
@@ -175,12 +252,38 @@ func total_workers() -> int:
 func lift_reach() -> int:
 	return 4 + lift_level * 5
 
+func is_unlocked(id: String) -> bool:
+	return tower_level >= int(room_def(id).get("unlock", 1))
+
+func unlocked_room_ids(include_landmarks: bool) -> Array:
+	var out: Array = []
+	for id in room_order:
+		var d := room_def(id)
+		if not is_unlocked(id):
+			continue
+		if not include_landmarks and String(d["cat"]) == "landmark":
+			continue
+		out.append(id)
+	return out
+
+func stat_add(name: String, amount: float = 1.0) -> void:
+	stats[name] = float(stats.get(name, 0.0)) + amount
+
+func stat_value(name: String) -> float:
+	match name:
+		"top": return float(top)
+		"depth": return float(-bottom)
+		"residents": return float(residents)
+		"income": return income_rate
+		"level": return float(tower_level)
+	return float(stats.get(name, 0.0))
+
 # ---------------------------------------------------------------- costs
 func floor_cost() -> int:
-	return int(round(300.0 * pow(1.32, float(top))))
+	return int(round(300.0 * pow(1.2, float(top))))
 
 func crypt_cost() -> int:
-	return int(round(600.0 * pow(1.6, float(-bottom))))
+	return int(round(600.0 * pow(1.45, float(-bottom))))
 
 func worker_cost() -> int:
 	return int(round(1000.0 * pow(2.2, float(workers - 2))))
@@ -205,34 +308,53 @@ func floor_time() -> float:
 func crypt_time() -> float:
 	return minf(90.0, 12.0 + 6.0 * float(-bottom))
 
+# ---------------------------------------------------------------- xp & level
+func add_xp(amount: float) -> void:
+	xp += amount
+	while xp >= DarkContent.xp_needed(tower_level):
+		xp -= DarkContent.xp_needed(tower_level)
+		tower_level += 1
+		var unlocked: Array = []
+		for id in room_order:
+			if int(room_def(id).get("unlock", 1)) == tower_level:
+				unlocked.append(id)
+		gold += 400.0 * float(tower_level)
+		shards += 1 + (2 if tower_level % 5 == 0 else 0)
+		torches = maxi(torches, max_torches())
+		if tower_level % 4 == 0 and plots.size() < 8:
+			plots.append({"seed": "", "left": 0.0, "total": 0.0})
+		level_up.emit(tower_level, unlocked)
+
 # ---------------------------------------------------------------- placement
 func can_place(id: String, level: int, slot: int) -> String:
 	var d := room_def(id)
 	if d.is_empty():
-		return "Ruangan tidak dikenal"
+		return "Unknown room"
+	if not is_unlocked(id):
+		return "Unlocks at Tower Level %d" % int(d.get("unlock", 1))
 	if level == 0:
-		return "Lantai gerbang tidak bisa diubah"
+		return "The gate floor cannot change"
 	if not floor_exists(level):
-		return "Lantai belum dibangun"
+		return "Floor not built yet"
 	var zone := String(d.get("zone", "above"))
 	if zone == "above" and level < 0:
-		return "Hanya bisa di atas tanah"
+		return "Above ground only"
 	if zone == "below" and level > 0:
-		return "Hanya bisa di ruang bawah tanah"
+		return "Underground only"
 	if d.has("min_level") and level < int(d["min_level"]):
-		return "Butuh lantai L%d ke atas" % int(d["min_level"])
+		return "Needs floor L%d or higher" % int(d["min_level"])
 	if d.has("max_level") and level > int(d["max_level"]):
-		return "Butuh kedalaman B%d ke bawah" % (-int(d["max_level"]))
+		return "Needs depth B%d or deeper" % (-int(d["max_level"]))
 	var w := room_width(id)
 	if slot + w > SLOTS:
-		return "Ruangan terlalu lebar"
+		return "Too wide for this slot"
 	for s in range(slot, slot + w):
 		if occupant(level, s) != "":
-			return "Slot sudah terisi"
+			return "Slot is taken"
 	if bool(d.get("unique", false)) and count_rooms(id) > 0:
-		return "Landmark ini sudah ada"
+		return "This landmark already exists"
 	if gold < def_num(d, "cost"):
-		return "Emas tidak cukup"
+		return "Not enough gold"
 	return ""
 
 func place_room(id: String, level: int, slot: int) -> bool:
@@ -263,11 +385,11 @@ func floor_job_active(kind: String) -> bool:
 
 func build_floor() -> bool:
 	if floor_job_active("floor"):
-		toast.emit("Lantai baru sedang dibangun")
+		toast.emit("A new floor is already rising")
 		return false
 	var c := floor_cost()
 	if gold < c:
-		toast.emit("Emas tidak cukup (%d)" % c)
+		toast.emit("Not enough gold (%d)" % c)
 		return false
 	gold -= c
 	var t := floor_time()
@@ -277,11 +399,11 @@ func build_floor() -> bool:
 
 func dig_crypt() -> bool:
 	if floor_job_active("crypt"):
-		toast.emit("Penggalian sedang berjalan")
+		toast.emit("Digging is already underway")
 		return false
 	var c := crypt_cost()
 	if gold < c:
-		toast.emit("Emas tidak cukup (%d)" % c)
+		toast.emit("Not enough gold (%d)" % c)
 		return false
 	gold -= c
 	var t := crypt_time()
@@ -291,29 +413,29 @@ func dig_crypt() -> bool:
 
 func hire_worker() -> bool:
 	if workers >= MAX_WORKERS:
-		toast.emit("Pekerja sudah maksimal")
+		toast.emit("Worker limit reached")
 		return false
 	var c := worker_cost()
 	if gold < c:
-		toast.emit("Emas tidak cukup (%d)" % c)
+		toast.emit("Not enough gold (%d)" % c)
 		return false
 	gold -= c
 	workers += 1
-	toast.emit("Gargoyle baru siap bekerja")
+	toast.emit("A new gargoyle reports for duty")
 	changed.emit()
 	return true
 
 func upgrade_lift() -> bool:
 	if lift_level >= 5:
-		toast.emit("Lift sudah maksimal")
+		toast.emit("Lift is maxed")
 		return false
 	var c := lift_cost()
 	if gold < c:
-		toast.emit("Emas tidak cukup (%d)" % c)
+		toast.emit("Not enough gold (%d)" % c)
 		return false
 	gold -= c
 	lift_level += 1
-	toast.emit("Lift Tulang naik ke level %d" % lift_level)
+	toast.emit("Bone Lift upgraded to level %d" % lift_level)
 	recompute()
 	changed.emit()
 	return true
@@ -323,14 +445,14 @@ func upgrade_room(key: String) -> bool:
 		return false
 	var r: Dictionary = rooms[key]
 	if not is_finished(r):
-		toast.emit("Masih dibangun")
+		toast.emit("Still under construction")
 		return false
 	if int(r["lvl"]) >= 3:
-		toast.emit("Level maksimal")
+		toast.emit("Max level")
 		return false
 	var c := upgrade_cost(r)
 	if gold < c:
-		toast.emit("Emas tidak cukup (%d)" % c)
+		toast.emit("Not enough gold (%d)" % c)
 		return false
 	gold -= c
 	r["building"] = true
@@ -345,16 +467,17 @@ func repair_room(key: String) -> bool:
 		return false
 	var r: Dictionary = rooms[key]
 	if float(r["cond"]) >= 99.5:
-		toast.emit("Ruangan masih bersih dari kutukan")
+		toast.emit("This room is free of curses")
 		return false
 	var c := repair_cost(r)
 	if gold < c:
-		toast.emit("Emas tidak cukup (%d)" % c)
+		toast.emit("Not enough gold (%d)" % c)
 		return false
 	gold -= c
 	r["cond"] = 100.0
-	stats["repairs"] = int(stats.get("repairs", 0)) + 1
-	toast.emit("Kutukan disucikan")
+	stat_add("repairs")
+	add_xp(5.0)
+	toast.emit("Curse cleansed")
 	recompute()
 	changed.emit()
 	return true
@@ -367,18 +490,19 @@ func respond_emergency(key: String) -> bool:
 		return false
 	var c := respond_cost(r)
 	if gold < c:
-		toast.emit("Emas tidak cukup (%d)" % c)
+		toast.emit("Not enough gold (%d)" % c)
 		return false
 	gold -= c
 	r["em"] = ""
 	r["em_left"] = 0.0
 	r["happy"] = minf(100.0, float(r["happy"]) + 10.0)
-	stats["responds"] = int(stats.get("responds", 0)) + 1
+	stat_add("responds")
+	add_xp(10.0)
 	if _rng.randf() < 0.35:
 		shards += 1
-		toast.emit("Darurat teratasi! +1 Pecahan Jiwa")
+		toast.emit("Emergency handled! +1 Soul Shard")
 	else:
-		toast.emit("Darurat teratasi!")
+		toast.emit("Emergency handled!")
 	recompute()
 	changed.emit()
 	return true
@@ -394,7 +518,7 @@ func demolish_room(key: String) -> bool:
 			jobs.remove_at(i)
 	rooms.erase(key)
 	gold += refund
-	toast.emit("Dirobohkan (+%d emas)" % int(refund))
+	toast.emit("Demolished (+%d gold)" % int(refund))
 	recompute()
 	changed.emit()
 	return true
@@ -408,7 +532,7 @@ func rush_job(index: int) -> bool:
 	var j: Dictionary = jobs[index]
 	var c := rush_cost(j)
 	if shards < c:
-		toast.emit("Pecahan Jiwa tidak cukup (%d)" % c)
+		toast.emit("Not enough Soul Shards (%d)" % c)
 		return false
 	shards -= c
 	j["left"] = 0.0
@@ -435,18 +559,23 @@ func neighbour_keys(r: Dictionary) -> Array[String]:
 				out.append(k2)
 	return out
 
-func synergy_count(r: Dictionary) -> int:
-	var d := room_def(String(r["id"]))
+func _likes_of(id: String) -> Array:
+	var d := room_def(id)
 	var likes: Array = d.get("likes", [])
+	return likes
+
+func synergy_count(r: Dictionary) -> int:
+	var my_id := String(r["id"])
+	var my_base := String(room_def(my_id).get("base", my_id))
+	var likes := _likes_of(my_id)
 	var n := 0
 	for k in neighbour_keys(r):
 		var o: Dictionary = rooms[k]
 		if not is_finished(o):
 			continue
 		var oid := String(o["id"])
-		var od := room_def(oid)
-		var o_likes: Array = od.get("likes", [])
-		if likes.has(oid) or o_likes.has(String(r["id"])):
+		var obase := String(room_def(oid).get("base", oid))
+		if likes.has(obase) or _likes_of(oid).has(my_base):
 			n += 1
 	return n
 
@@ -458,8 +587,27 @@ func leisure_bonus(r: Dictionary) -> float:
 			b += def_num(room_def(String(o["id"])), "happy")
 	return b
 
+# ---------------------------------------------------------------- modifiers
+## Sums relic and buff effects into one dictionary.
+func _compute_mods() -> void:
+	mods = {}
+	for rid in relics:
+		var it := item_def(String(rid))
+		if it.has("effect"):
+			var e: Dictionary = it["effect"]
+			mods[String(e["stat"])] = float(mods.get(String(e["stat"]), 0.0)) + float(e["value"])
+	for b in buffs:
+		mods[String(b["stat"])] = float(mods.get(String(b["stat"]), 0.0)) + float(b["value"])
+
+func mod(stat: String) -> float:
+	return float(mods.get(stat, 0.0))
+
+func relic_slots() -> int:
+	return 3 + 2 * count_rooms("hall_relics", true)
+
 # ---------------------------------------------------------------- simulation
 func recompute() -> void:
+	_compute_mods()
 	mana_supply = 0.0
 	mana_demand = 0.0
 	blood_supply = 0.0
@@ -468,7 +616,7 @@ func recompute() -> void:
 	visitors = 5
 	global_income = 0.0
 	global_happy = 0.0
-	ward = 0.0
+	ward = mod("ward")
 	bonus_workers = 0
 	var commerce := 0
 	var landmarks := 0
@@ -482,8 +630,8 @@ func recompute() -> void:
 		var lvl := float(int(r["lvl"]))
 		var cond_f := 1.0 if float(r["cond"]) >= 40.0 else 0.5
 		var em_f := 0.0 if String(r["em"]) != "" else 1.0
-		mana_supply += def_num(d, "mana_prod") * (1.0 + 0.5 * (lvl - 1.0)) * cond_f * em_f
-		blood_supply += def_num(d, "blood_prod") * (1.0 + 0.5 * (lvl - 1.0)) * cond_f * em_f
+		mana_supply += def_num(d, "mana_prod") * (1.0 + 0.5 * (lvl - 1.0)) * cond_f * em_f * (1.0 + mod("mana"))
+		blood_supply += def_num(d, "blood_prod") * (1.0 + 0.5 * (lvl - 1.0)) * cond_f * em_f * (1.0 + mod("blood"))
 		mana_demand += def_num(d, "mana")
 		blood_demand += def_num(d, "blood")
 		ward += def_num(d, "ward")
@@ -502,11 +650,10 @@ func recompute() -> void:
 			landmarks += 1
 	ward = minf(ward, 0.75)
 	avg_happy = happy_sum / float(happy_n) if happy_n > 0 else 0.0
-	var mana_eff := 1.0 if mana_demand <= mana_supply or mana_demand <= 0.0 else mana_supply / mana_demand
-	var blood_eff := 1.0 if blood_demand <= blood_supply or blood_demand <= 0.0 else blood_supply / blood_demand
-	var util_eff := minf(mana_eff, blood_eff)
+	var util_eff := utility_efficiency()
 	var customers := float(residents + visitors)
 	var cust_f := clampf(0.25 + customers / maxf(1.0, float(commerce) * 6.0), 0.25, 1.6)
+	var buff_income := 1.0 + global_income + mod("income")
 	income_rate = 0.0
 	room_income.clear()
 	for k in rooms:
@@ -523,14 +670,16 @@ func recompute() -> void:
 		var inc := 0.0
 		if cat == "dwelling":
 			var res := def_num(d, "residents") * (1.0 + 0.5 * (lvl - 1.0))
-			inc = res * def_num(d, "rent") * (0.5 + float(r["happy"]) / 100.0) * syn
+			inc = res * def_num(d, "rent") * (0.5 + float(r["happy"]) / 100.0) * syn * (1.0 + mod("income_dwelling"))
 			if bool(d.get("nocturnal", false)) and is_night():
 				inc *= 1.5
 		elif cat == "commerce":
-			inc = def_num(d, "income") * cust_f * syn
+			inc = def_num(d, "income") * cust_f * syn * (1.0 + mod("income_commerce"))
+		elif cat == "leisure":
+			inc = def_num(d, "income") * syn * (1.0 + mod("income_leisure"))
 		else:
 			inc = def_num(d, "income") * syn
-		inc *= lvl_mult * cond_f * util_eff * (1.0 + global_income)
+		inc *= lvl_mult * cond_f * util_eff * buff_income
 		room_income[k] = inc
 		income_rate += inc
 	score = float(top) * 3.0 + float(-bottom) * 2.0 + float(residents) * 0.6 + avg_happy * 0.4 + float(landmarks) * 20.0
@@ -563,7 +712,7 @@ func _process(delta: float) -> void:
 func step(dt: float) -> void:
 	play_time += dt
 	time_of_day = fmod(time_of_day + dt / DAY_LENGTH, 1.0)
-	_advance_jobs(dt, false)
+	_advance_jobs(dt * (1.0 + mod("build")), false)
 	var util_eff := utility_efficiency()
 	var reach := lift_reach()
 	for k in rooms:
@@ -586,14 +735,26 @@ func step(dt: float) -> void:
 				target -= 25.0
 			target = clampf(target, 0.0, 100.0)
 			r["happy"] = move_toward(float(r["happy"]), target, 2.0 * dt)
+	_tick_buffs(dt)
 	recompute()
 	var earned := income_rate * dt
 	gold += earned
-	stats["earned"] = float(stats.get("earned", 0.0)) + earned
+	stat_add("earned", earned)
 	_maybe_emergency(dt)
 	_shard_income(dt)
 	_regen_torches(dt)
-	_check_quest()
+	_tick_farm(dt)
+	_tick_harvest(dt)
+	_tick_market(dt)
+	_check_quests()
+
+func _tick_buffs(dt: float) -> void:
+	for i in range(buffs.size() - 1, -1, -1):
+		var b: Dictionary = buffs[i]
+		b["left"] = float(b["left"]) - dt
+		if float(b["left"]) <= 0.0:
+			buffs.remove_at(i)
+			toast.emit("%s has worn off" % String(b["name"]))
 
 func _shard_income(dt: float) -> void:
 	var per_min := 0.0
@@ -628,22 +789,33 @@ func _finish_job(j: Dictionary) -> void:
 	var level := int(j["level"])
 	if kind == "floor":
 		top = maxi(top, level)
-		toast.emit("Lantai %s selesai" % floor_label(level))
+		add_xp(15.0 + 2.0 * float(level))
+		toast.emit("Floor %s complete" % floor_label(level))
 	elif kind == "crypt":
 		bottom = mini(bottom, level)
-		toast.emit("Ruang bawah %s selesai digali" % floor_label(level))
+		add_xp(25.0 + 4.0 * float(-level))
+		toast.emit("Crypt %s excavated" % floor_label(level))
 	else:
 		var k := key_of(level, int(j["slot"]))
 		if rooms.has(k):
 			var r: Dictionary = rooms[k]
+			var d := room_def(String(r["id"]))
 			r["building"] = false
 			if kind == "upgrade":
 				r["lvl"] = int(r["lvl"]) + 1
 				r["cond"] = 100.0
-				toast.emit("%s naik ke level %d" % [String(room_def(String(r["id"]))["name"]), int(r["lvl"])])
+				stat_add("upgrades")
+				add_xp(10.0 + sqrt(def_num(d, "cost")) * 0.3)
+				toast.emit("%s reached level %d" % [String(d["name"]), int(r["lvl"])])
 			else:
-				stats["built"] = int(stats.get("built", 0)) + 1
-				toast.emit("%s selesai dibangun" % String(room_def(String(r["id"]))["name"]))
+				stat_add("built")
+				stat_add("built_cat_" + String(d["cat"]))
+				stat_add("built_" + String(d["id"]))
+				if d.has("base") and String(d["base"]) != String(d["id"]):
+					stat_add("built_" + String(d["base"]))
+				add_xp(10.0 + sqrt(def_num(d, "cost")) * 0.5)
+				toast.emit("%s is open" % String(d["name"]))
+	recompute()
 	job_finished.emit(kind, level)
 
 func _maybe_emergency(dt: float) -> void:
@@ -671,7 +843,7 @@ func trigger_emergency(key: String, kind: String = "") -> void:
 	r["em"] = kind
 	r["em_left"] = EMERGENCY_TIME
 	emergency_started.emit(key)
-	toast.emit("DARURAT: %s di %s!" % [String(EMERGENCIES[kind]), floor_label(int(r["level"]))])
+	toast.emit("EMERGENCY: %s on %s!" % [String(EMERGENCIES[kind]), floor_label(int(r["level"]))])
 
 func _emergency_failed(key: String) -> void:
 	var r: Dictionary = rooms[key]
@@ -683,7 +855,7 @@ func _emergency_failed(key: String) -> void:
 		var o: Dictionary = rooms[k]
 		o["happy"] = maxf(0.0, float(o["happy"]) - 15.0)
 		o["cond"] = maxf(0.0, float(o["cond"]) - 20.0)
-	toast.emit("Darurat tidak ditangani — %s rusak parah" % floor_label(int(r["level"])))
+	toast.emit("Emergency ignored. %s is badly damaged" % floor_label(int(r["level"])))
 
 func active_emergencies() -> Array[String]:
 	var out: Array[String] = []
@@ -693,25 +865,339 @@ func active_emergencies() -> Array[String]:
 			out.append(String(k))
 	return out
 
+# ---------------------------------------------------------------- inventory
+func add_item(id: String, count: int = 1, quiet: bool = false) -> void:
+	if not items_data.has(id) or count <= 0:
+		return
+	inventory[id] = int(inventory.get(id, 0)) + count
+	if String(item_def(id).get("kind", "")) != "seed":
+		stat_add("collected", float(count))
+	codex["seen_" + id] = true
+	if not quiet:
+		item_gained.emit(id, count)
+
+func remove_item(id: String, count: int = 1) -> bool:
+	if int(inventory.get(id, 0)) < count:
+		return false
+	inventory[id] = int(inventory[id]) - count
+	if int(inventory[id]) <= 0:
+		inventory.erase(id)
+	return true
+
+func item_count(id: String) -> int:
+	return int(inventory.get(id, 0))
+
+func item_value(id: String) -> float:
+	var it := item_def(id)
+	var v: float = RARITY_VALUE[clampi(int(it.get("rarity", 0)), 0, 4)]
+	var kind := String(it.get("kind", ""))
+	if kind == "seed":
+		v *= 0.4
+	elif kind != "material":
+		v *= 1.5
+	return v
+
+func pick_item_by_rarity(pool: Array, luck: float) -> String:
+	if pool.is_empty():
+		return ""
+	var weights: Array = []
+	for id in pool:
+		var r := int(item_def(String(id)).get("rarity", 0))
+		weights.append([1.0, 0.35, 0.12, 0.04, 0.012][r] * (1.0 + luck * float(r)))
+	var total := 0.0
+	for w in weights:
+		total += float(w)
+	var roll := _rng.randf() * total
+	for i in range(pool.size()):
+		roll -= float(weights[i])
+		if roll <= 0.0:
+			return String(pool[i])
+	return String(pool[0])
+
+## Rooms produce materials from their yield list over time.
+func _tick_harvest(dt: float) -> void:
+	harvest_timer += dt
+	if harvest_timer < HARVEST_INTERVAL:
+		return
+	harvest_timer -= HARVEST_INTERVAL
+	var gained := 0
+	for k in rooms:
+		var r: Dictionary = rooms[k]
+		if not is_finished(r) or String(r["em"]) != "" or float(r["cond"]) < 40.0:
+			continue
+		var d := room_def(String(r["id"]))
+		var pool: Array = d.get("yields", [])
+		if pool.is_empty() or _rng.randf() > 0.3:
+			continue
+		var id := pick_item_by_rarity(pool, 0.4 * float(int(d.get("tier", 1)) - 1) + 0.2 * float(int(r["lvl"]) - 1))
+		add_item(id, 1, true)
+		gained += 1
+	if gained > 0:
+		toast.emit("Your rooms produced %d material%s" % [gained, "s" if gained > 1 else ""])
+
+# ---------------------------------------------------------------- farming
+func farm_speed() -> float:
+	return 1.0 + 0.15 * float(count_family("shadow_garden"))
+
+func plant(plot_index: int, seed_id: String) -> bool:
+	if plot_index < 0 or plot_index >= plots.size():
+		return false
+	var p: Dictionary = plots[plot_index]
+	if String(p["seed"]) != "":
+		toast.emit("This plot is already growing")
+		return false
+	var s := item_def(seed_id)
+	if String(s.get("kind", "")) != "seed" or not remove_item(seed_id):
+		toast.emit("You have no such seed")
+		return false
+	p["seed"] = seed_id
+	p["total"] = float(s["grow_time"])
+	p["left"] = float(s["grow_time"])
+	stat_add("planted")
+	changed.emit()
+	return true
+
+func _tick_farm(dt: float) -> void:
+	for p in plots:
+		if String(p["seed"]) != "" and float(p["left"]) > 0.0:
+			p["left"] = maxf(0.0, float(p["left"]) - dt * farm_speed())
+
+func harvest_plot(plot_index: int) -> bool:
+	if plot_index < 0 or plot_index >= plots.size():
+		return false
+	var p: Dictionary = plots[plot_index]
+	if String(p["seed"]) == "" or float(p["left"]) > 0.0:
+		return false
+	var s := item_def(String(p["seed"]))
+	var amount := int(s["yield"]) + (1 if _rng.randf() < 0.25 else 0)
+	add_item(String(s["grows"]), amount)
+	if _rng.randf() < 0.35:
+		add_item(String(s["id"]), 1, true)
+	stat_add("harvested", float(amount))
+	add_xp(4.0 + 6.0 * float(int(s["rarity"])))
+	p["seed"] = ""
+	p["left"] = 0.0
+	toast.emit("Harvested %d %s" % [amount, String(item_def(String(s["grows"]))["name"])])
+	changed.emit()
+	return true
+
+# ---------------------------------------------------------------- market
+func _refresh_market() -> void:
+	market_stock = []
+	var pool: Array = []
+	for id in base_item_ids:
+		var it := item_def(id)
+		if int(it["rarity"]) <= mini(4, 1 + int(float(tower_level) / 5.0)):
+			pool.append(id)
+	for i in range(6):
+		var id := String(pool[_rng.randi_range(0, pool.size() - 1)])
+		var price := roundf(item_value(id) * _rng.randf_range(1.3, 2.2))
+		market_stock.append({"id": id, "price": price, "qty": _rng.randi_range(1, 4)})
+	market_demand = {}
+	for i in range(4):
+		market_demand[String(base_item_ids[_rng.randi_range(0, base_item_ids.size() - 1)])] = snappedf(_rng.randf_range(1.4, 2.5), 0.1)
+
+func _tick_market(dt: float) -> void:
+	market_timer += dt
+	if market_timer >= MARKET_REFRESH:
+		market_timer = 0.0
+		_refresh_market()
+		toast.emit("The Black Market has new wares")
+
+func market_eta() -> float:
+	return MARKET_REFRESH - market_timer
+
+func sell_price(id: String) -> float:
+	var bonus := 1.0 + 0.1 * float(count_family("bone_market")) + 0.1 * float(count_family("soul_bank"))
+	return roundf(item_value(id) * float(market_demand.get(id, 1.0)) * bonus)
+
+func sell_item(id: String, count: int = 1) -> bool:
+	if relics.has(id) and item_count(id) <= count:
+		relics.erase(id)
+	if not remove_item(id, count):
+		return false
+	var got := sell_price(id) * float(count)
+	gold += got
+	stat_add("sold", float(count))
+	toast.emit("Sold for %d gold" % int(got))
+	recompute()
+	changed.emit()
+	return true
+
+func buy_item(index: int) -> bool:
+	if index < 0 or index >= market_stock.size():
+		return false
+	var s: Dictionary = market_stock[index]
+	if int(s["qty"]) <= 0:
+		toast.emit("Sold out")
+		return false
+	if gold < float(s["price"]):
+		toast.emit("Not enough gold (%d)" % int(s["price"]))
+		return false
+	gold -= float(s["price"])
+	s["qty"] = int(s["qty"]) - 1
+	add_item(String(s["id"]), 1)
+	stat_add("bought")
+	changed.emit()
+	return true
+
+# ---------------------------------------------------------------- alchemy
+func alchemy_luck() -> float:
+	return 0.04 * float(count_family("alchemy_lab")) + mod("luck")
+
+func preview_craft(a: String, b: String) -> Dictionary:
+	var key := Alchemy.pair_key(a, b)
+	if codex.has(key):
+		return item_def(String(codex[key]))
+	return {}
+
+func craft(a: String, b: String) -> Dictionary:
+	if a == b and item_count(a) < 2:
+		toast.emit("You need two of that item")
+		return {}
+	if item_count(a) < 1 or item_count(b) < 1:
+		toast.emit("Missing ingredients")
+		return {}
+	var da := item_def(a)
+	var db := item_def(b)
+	var cost := Alchemy.craft_cost(da, db)
+	if gold < cost:
+		toast.emit("Not enough gold (%d)" % cost)
+		return {}
+	gold -= cost
+	remove_item(a)
+	remove_item(b)
+	if relics.has(a) and item_count(a) == 0:
+		relics.erase(a)
+	if relics.has(b) and item_count(b) == 0:
+		relics.erase(b)
+	var key := Alchemy.pair_key(a, b)
+	var result: Dictionary
+	if codex.has(key) and items_data.has(String(codex[key])):
+		result = item_def(String(codex[key]))
+	else:
+		result = Alchemy.combine(da, db, alchemy_luck())
+		custom_items[String(result["id"])] = result
+		items_data[String(result["id"])] = result
+		codex[key] = String(result["id"])
+		stat_add("discoveries")
+	add_item(String(result["id"]), 1, true)
+	stat_add("crafted")
+	for r in range(int(result["rarity"]) + 1):
+		stat_add("crafted_r%d" % r)
+	add_xp(8.0 + 12.0 * float(int(result["rarity"])) * float(int(result["rarity"]) + 1))
+	recompute()
+	changed.emit()
+	return result
+
+## Use a crafted item: drink a potion, equip a relic, or learn a blueprint.
+func use_item(id: String) -> bool:
+	var it := item_def(id)
+	match String(it.get("kind", "")):
+		"potion":
+			if not remove_item(id):
+				return false
+			var e: Dictionary = it["effect"]
+			buffs.append({"stat": String(e["stat"]), "value": float(e["value"]), "left": float(e["duration"]), "name": String(it["name"])})
+			toast.emit("The %s takes hold" % String(it["name"]))
+		"relic":
+			if relics.has(id):
+				relics.erase(id)
+				toast.emit("Relic unequipped")
+			else:
+				if item_count(id) < 1:
+					return false
+				if relics.size() >= relic_slots():
+					toast.emit("All relic slots are full (%d)" % relic_slots())
+					return false
+				relics.append(id)
+				toast.emit("Relic equipped")
+		"blueprint":
+			if not remove_item(id):
+				return false
+			var room: Dictionary = (it["room"] as Dictionary).duplicate(true)
+			custom_rooms[String(room["id"])] = room
+			_register_room(room)
+			add_xp(40.0)
+			toast.emit("New building learned: %s" % String(room["name"]))
+		_:
+			return false
+	recompute()
+	changed.emit()
+	return true
+
+# ---------------------------------------------------------------- collection
+func collection_sets() -> Array:
+	var sets: Array = []
+	for r in range(5):
+		var ids: Array = []
+		for id in base_item_ids:
+			var it := item_def(id)
+			if int(it["rarity"]) == r and String(it["kind"]) == "material":
+				ids.append(id)
+		sets.append({"key": "set_r%d" % r, "name": "%s Collection" % Alchemy.RARITY_NAMES[r], "ids": ids, "gold": 1000.0 * pow(4.0, float(r)), "shards": 2 + 3 * r})
+	return sets
+
+func collection_progress(s: Dictionary) -> int:
+	var n := 0
+	for id in s["ids"]:
+		if codex.has("seen_" + String(id)):
+			n += 1
+	return n
+
+func claim_collection(s: Dictionary) -> bool:
+	var key := String(s["key"])
+	if collection_claimed.has(key) or collection_progress(s) < (s["ids"] as Array).size():
+		return false
+	collection_claimed[key] = true
+	gold += float(s["gold"])
+	shards += int(s["shards"])
+	add_xp(100.0)
+	toast.emit("%s complete! +%d gold" % [String(s["name"]), int(s["gold"])])
+	changed.emit()
+	return true
+
 # ---------------------------------------------------------------- dungeon
-## All non-construction resources come from inside the tower: rents, shops,
-## quests, emergencies and the catacomb dungeon below. There are no ads or
-## purchases anywhere in the game.
 func max_torches() -> int:
-	return 3 + count_rooms("catacomb_gate", true) * 2 + count_rooms("chapel_ash", true)
+	return 3 + count_rooms("catacomb_gate", true) * 2 + count_family("chapel_ash") + int(mod("torches"))
 
 func hero_max_hp() -> float:
-	return 100.0 + 20.0 * float(count_rooms("chapel_ash", true)) + 15.0 * float(count_rooms("blood_bath", true)) + 10.0 * float(count_rooms("shadow_garden", true))
+	var hp := 100.0 + 20.0 * float(count_family("chapel_ash")) + 15.0 * float(count_family("blood_bath")) + 10.0 * float(count_family("shadow_garden")) + 4.0 * float(tower_level)
+	return roundf(hp * (1.0 + mod("hero_hp")))
 
 func hero_attack() -> float:
-	return 12.0 + 4.0 * float(count_rooms("fighting_pit", true)) + 3.0 * float(count_rooms("cursed_smithy", true)) + 2.0 * float(count_rooms("alchemy_lab", true))
+	var atk := 12.0 + 4.0 * float(count_family("fighting_pit")) + 3.0 * float(count_family("cursed_smithy")) + 2.0 * float(count_family("alchemy_lab")) + float(tower_level)
+	var flat := mod("hero_atk")
+	if flat >= 1.0:
+		atk += flat
+	else:
+		atk *= 1.0 + flat
+	return roundf(atk)
 
 func dungeon_max_depth() -> int:
 	return maxi(1, -bottom)
 
+func dungeon_loot_pool(depth: int) -> Array:
+	var pool: Array = []
+	for id in base_item_ids:
+		var it := item_def(id)
+		if String(it["kind"]) == "seed" and int(it["rarity"]) <= depth:
+			pool.append(id)
+		elif String(it["kind"]) == "material" and int(it["rarity"]) <= depth + 1:
+			pool.append(id)
+	return pool
+
+## Loot table for DungeonRun: [id, rarity, name] entries.
+func dungeon_loot_table(depth: int) -> Array:
+	var out: Array = []
+	for id in dungeon_loot_pool(depth):
+		var it := item_def(String(id))
+		out.append([String(id), int(it["rarity"]), String(it["name"])])
+	return out
+
 func use_torch() -> bool:
 	if torches <= 0:
-		toast.emit("Obor habis — tunggu obor menyala kembali")
+		toast.emit("No torches left. Wait for one to relight")
 		return false
 	torches -= 1
 	changed.emit()
@@ -734,65 +1220,52 @@ func torch_eta() -> float:
 func bank_dungeon(run: DungeonRun) -> void:
 	gold += run.gold
 	shards += run.shards
-	stats["earned"] = float(stats.get("earned", 0.0)) + run.gold
-	stats["dungeon_rooms"] = int(stats.get("dungeon_rooms", 0)) + run.rooms_cleared
-	stats["bosses"] = int(stats.get("bosses", 0)) + run.bosses_slain
+	for id in run.items:
+		add_item(String(id), 1, true)
+	stat_add("earned", run.gold)
+	stat_add("dungeon_rooms", float(run.rooms_cleared))
+	stat_add("bosses", float(run.bosses_slain))
+	stat_add("hunted", float(run.kills))
 	dungeon_best = maxi(dungeon_best, run.depth)
+	add_xp(5.0 * float(run.rooms_cleared) + 50.0 * float(run.bosses_slain))
 	recompute()
 	changed.emit()
 
 # ---------------------------------------------------------------- quests
-const QUESTS := [
-	{"text": "Bangun hingga lantai L2", "type": "top", "target": 2, "gold": 500, "shards": 0},
-	{"text": "Tampung 8 penghuni", "type": "residents", "target": 8, "gold": 800, "shards": 1},
-	{"text": "Bangun Kedai Jiwa Tersesat", "type": "room", "id": "tavern", "target": 1, "gold": 1000, "shards": 0},
-	{"text": "Gali hingga kedalaman B2", "type": "depth", "target": 2, "gold": 1500, "shards": 2},
-	{"text": "Jelajahi 5 ruangan Dungeon Katakomba", "type": "dungeon_rooms", "target": 5, "gold": 1500, "shards": 2},
-	{"text": "Capai pendapatan 20 emas/detik", "type": "income", "target": 20, "gold": 2000, "shards": 0},
-	{"text": "Miliki 3 pekerja gargoyle", "type": "workers", "target": 3, "gold": 2000, "shards": 1},
-	{"text": "Sucikan 1 ruangan dari kutukan", "type": "repairs", "target": 1, "gold": 1000, "shards": 1},
-	{"text": "Tangani 3 keadaan darurat", "type": "responds", "target": 3, "gold": 3000, "shards": 2},
-	{"text": "Bangun hingga lantai L6", "type": "top", "target": 6, "gold": 5000, "shards": 0},
-	{"text": "Naikkan Lift Tulang ke level 2", "type": "lift", "target": 2, "gold": 6000, "shards": 1},
-	{"text": "Kalahkan bos Penjaga Katakomba", "type": "bosses", "target": 1, "gold": 8000, "shards": 3},
-	{"text": "Bangun landmark Aula Relik Kuno", "type": "room", "id": "hall_relics", "target": 1, "gold": 10000, "shards": 5},
-	{"text": "Tampung 40 penghuni", "type": "residents", "target": 40, "gold": 15000, "shards": 2},
-	{"text": "Bangun hingga lantai L10", "type": "top", "target": 10, "gold": 25000, "shards": 5},
-	{"text": "Bangun Singgasana Tulang", "type": "room", "id": "throne_bones", "target": 1, "gold": 50000, "shards": 10},
-	{"text": "Raih rating menara 4 bintang", "type": "rating", "target": 4, "gold": 80000, "shards": 5},
-	{"text": "Bangun Altar Bulan Darah", "type": "room", "id": "blood_moon_altar", "target": 1, "gold": 300000, "shards": 25},
-]
-
-func current_quest() -> Dictionary:
-	if quest_index < QUESTS.size():
-		return QUESTS[quest_index]
-	var t := maxi(top + 5, 20 + (quest_index - QUESTS.size()) * 5)
-	return {"text": "Bangun hingga lantai L%d" % t, "type": "top", "target": t, "gold": 20000 * (quest_index - QUESTS.size() + 1), "shards": 3}
+func _fill_quests() -> void:
+	while quests.size() < ACTIVE_QUESTS:
+		if prologue_index < QuestGen.PROLOGUE.size():
+			quests.append(QuestGen.from_prologue(prologue_index, self))
+			prologue_index += 1
+		else:
+			var avoid: Array = []
+			for q in quests:
+				avoid.append(String(q.get("kind", "")))
+			quests.append(QuestGen.generate(self, _rng, avoid))
 
 func quest_progress(q: Dictionary) -> float:
-	var t := String(q["type"])
-	match t:
-		"top": return float(top)
-		"depth": return float(-bottom)
-		"residents": return float(residents)
-		"income": return income_rate
-		"workers": return float(workers)
-		"repairs": return float(int(stats.get("repairs", 0)))
-		"responds": return float(int(stats.get("responds", 0)))
-		"lift": return float(lift_level)
-		"rating": return float(rating)
-		"room": return float(count_rooms(String(q["id"]), true))
-		"dungeon_rooms": return float(int(stats.get("dungeon_rooms", 0)))
-		"bosses": return float(int(stats.get("bosses", 0)))
-	return 0.0
+	var v := stat_value(String(q["stat"]))
+	if String(q["type"]) == "stat":
+		return v - float(q.get("base", 0.0))
+	return v
 
-func _check_quest() -> void:
-	var q := current_quest()
-	if quest_progress(q) >= float(q["target"]):
-		gold += float(q["gold"])
-		shards += int(q["shards"])
-		quest_index += 1
-		toast.emit("Misi selesai: %s (+%d emas)" % [String(q["text"]), int(q["gold"])])
+func _check_quests() -> void:
+	var completed := false
+	for i in range(quests.size() - 1, -1, -1):
+		var q: Dictionary = quests[i]
+		if quest_progress(q) >= float(q["target"]):
+			quests.remove_at(i)
+			gold += float(q["gold"])
+			shards += int(q["shards"])
+			quests_done += 1
+			add_xp(float(q["xp"]))
+			if _rng.randf() < 0.5:
+				var pool := dungeon_loot_pool(1 + int(float(tower_level) / 5.0))
+				add_item(pick_item_by_rarity(pool, 0.3), 1, true)
+			quest_completed.emit(q)
+			completed = true
+	if completed or quests.size() < ACTIVE_QUESTS:
+		_fill_quests()
 
 # ---------------------------------------------------------------- save / load
 func serialize() -> Dictionary:
@@ -801,9 +1274,15 @@ func serialize() -> Dictionary:
 		"saved_unix": Time.get_unix_time_from_system(),
 		"gold": gold, "shards": shards, "top": top, "bottom": bottom,
 		"rooms": rooms, "jobs": jobs, "workers": workers, "lift_level": lift_level,
-		"quest_index": quest_index, "time_of_day": time_of_day, "play_time": play_time,
+		"time_of_day": time_of_day, "play_time": play_time,
 		"stats": stats, "shard_timer": shard_timer, "income_rate": income_rate,
 		"torches": torches, "torch_timer": torch_timer, "dungeon_best": dungeon_best,
+		"tower_level": tower_level, "xp": xp, "inventory": inventory,
+		"custom_items": custom_items, "custom_rooms": custom_rooms, "codex": codex,
+		"relics": relics, "buffs": buffs, "plots": plots,
+		"market_stock": market_stock, "market_timer": market_timer, "market_demand": market_demand,
+		"quests": quests, "prologue_index": prologue_index, "quests_done": quests_done,
+		"harvest_timer": harvest_timer, "collection_claimed": collection_claimed,
 	}
 
 func deserialize(p: Dictionary) -> bool:
@@ -811,21 +1290,45 @@ func deserialize(p: Dictionary) -> bool:
 		return false
 	if not (p.get("rooms") is Dictionary) or not (p.get("jobs") is Array):
 		return false
+	_load_data()
+	custom_items = p.get("custom_items", {})
+	for id in custom_items:
+		items_data[String(id)] = custom_items[id]
+	custom_rooms = p.get("custom_rooms", {})
+	for id in custom_rooms:
+		_register_room(custom_rooms[id])
 	gold = float(p.get("gold", 2500.0))
 	shards = int(p.get("shards", 0))
 	top = int(p.get("top", 1))
 	bottom = int(p.get("bottom", -1))
 	workers = int(p.get("workers", 2))
 	lift_level = int(p.get("lift_level", 1))
-	quest_index = int(p.get("quest_index", 0))
 	time_of_day = float(p.get("time_of_day", 0.35))
 	play_time = float(p.get("play_time", 0.0))
 	shard_timer = float(p.get("shard_timer", 0.0))
 	torches = int(p.get("torches", 3))
 	torch_timer = float(p.get("torch_timer", 0.0))
 	dungeon_best = int(p.get("dungeon_best", 0))
-	var st: Variant = p.get("stats", {})
-	stats = st if st is Dictionary else {}
+	tower_level = int(p.get("tower_level", 1))
+	xp = float(p.get("xp", 0.0))
+	stats = p.get("stats", {})
+	inventory = {}
+	var inv: Dictionary = p.get("inventory", {})
+	for id in inv:
+		if items_data.has(String(id)):
+			inventory[String(id)] = int(inv[id])
+	codex = p.get("codex", {})
+	relics = p.get("relics", [])
+	buffs = p.get("buffs", [])
+	plots = p.get("plots", [])
+	market_stock = p.get("market_stock", [])
+	market_timer = float(p.get("market_timer", 0.0))
+	market_demand = p.get("market_demand", {})
+	quests = p.get("quests", [])
+	prologue_index = int(p.get("prologue_index", 0))
+	quests_done = int(p.get("quests_done", 0))
+	harvest_timer = float(p.get("harvest_timer", 0.0))
+	collection_claimed = p.get("collection_claimed", {})
 	rooms = {}
 	var raw_rooms: Dictionary = p["rooms"]
 	for k in raw_rooms:
@@ -842,7 +1345,10 @@ func deserialize(p: Dictionary) -> bool:
 		jd["level"] = int(jd["level"])
 		jd["slot"] = int(jd["slot"])
 		jobs.append(jd)
+	if market_stock.is_empty():
+		_refresh_market()
 	recompute()
+	_fill_quests()
 	var saved_unix := float(p.get("saved_unix", 0.0))
 	var away := clampf(Time.get_unix_time_from_system() - saved_unix, 0.0, MAX_OFFLINE_SECONDS)
 	apply_offline(away, float(p.get("income_rate", 0.0)))
@@ -864,6 +1370,10 @@ func apply_offline(seconds: float, rate: float) -> void:
 		var r: Dictionary = rooms[k]
 		if is_finished(r):
 			r["cond"] = maxf(0.0, float(r["cond"]) - DECAY_PER_SEC * seconds * 0.5 * (1.0 - ward))
+	_tick_farm(seconds)
+	for b in buffs:
+		b["left"] = float(b["left"]) - seconds
+	buffs = buffs.filter(func(b: Dictionary) -> bool: return float(b["left"]) > 0.0)
 	time_of_day = fmod(time_of_day + seconds / DAY_LENGTH, 1.0)
 	recompute()
 	_regen_torches(seconds)

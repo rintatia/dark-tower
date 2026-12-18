@@ -62,3 +62,20 @@ Semua aset **dibuat lewat kode** (tidak ada file gambar/suara pihak ketiga), seh
 | Hiburan | Taman Bayangan, Kapel Abu, Pemandian Darah, Arena Tulang, Aula Penyair Ratapan |
 | Utilitas (bawah tanah) | Sumur Mana, Tangki Darah, Tungku Jiwa (B2+), Pompa Osuarium (B2+), Lingkaran Penangkal, Sarang Gargoyle |
 | Landmark | Gerbang Katakomba (B3+), Aula Relik Kuno (L4+), Singgasana Tulang (L8+), Kolam Kripta Langit (L12+), Altar Bulan Darah (L18+) |
+
+## 6. Pengembangan lanjutan (permintaan tambahan)
+
+| Permintaan | Implementasi |
+|---|---|
+| Bahasa Inggris semua | Semua teks game, data, NPC, misi dalam bahasa Inggris. Audit statis menolak teks UI berbahasa Indonesia. |
+| Loading page | `scenes/boot.tscn`: menara pixel di bawah bulan darah, progress bar, tips; memuat scene utama di background. |
+| Wajib pixel art, UI compact | Dunia dirender di SubViewport 1/3 resolusi (nearest), preview ruangan/kebun/dungeon juga. UI: kotak bevel pixel 9-slice, ikon bitmap 10x10, font Tiny5 (OFL). |
+| Ukuran ruangan berbeda | Lantai 6 unit; ruangan lebar 1, 2, 3 unit; landmark 6 unit. |
+| Lantai unlimited + bangunan baru tiap level | Biaya lantai ×1.2/lantai; Level Menara (XP dari bangun, misi, dungeon, alkimia, panen). 30 arketipe × 5 tier = 150 bangunan yang terbuka bertahap di level 1–34, plus bangunan Blueprint tak terbatas. |
+| Misi unlimited & immersive | 3 misi aktif dari 8 NPC dengan dialog; prolog 4 misi lalu generator tak berujung (14 jenis tujuan, skala per level). |
+| Alkimia + kelangkaan | Gabungkan 2 item apa saja → hasil deterministik per pasangan: Reagen, Elixir (buff), Relik (pasif, slot), Blueprint (bangunan baru). 5 kelangkaan: Common, Rare, Epic, Legendary, Mythic. Alchemy Lab menambah luck. |
+| Farming | Kebun kuburan 2–8 petak; 6 jenis benih; Shadow Garden mempercepat. |
+| Hunting | Dungeon katakomba: obor, pilih pintu, combat timing, bos, trofi & benih. |
+| Collecting | Buku Kolektor 5 set kelangkaan dengan hadiah; codex penemuan. |
+| Jual-beli | Black Market: stok bergilir tiap 10 menit, permintaan "HOT" ×1.4–2.5, Bone Market/Soul Bank menaikkan harga jual. |
+| Tanpa iklan | Tidak ada iklan maupun pembelian; semua sumber daya dari dalam menara. |

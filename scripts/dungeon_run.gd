@@ -6,16 +6,16 @@ extends RefCounted
 ## dying keeps half the gold and loses all soul shards found.
 
 const MONSTERS := [
-	{"id": "rat", "name": "Tikus Kubur", "hp": 30, "atk": 6},
-	{"id": "skeleton", "name": "Prajurit Kerangka", "hp": 48, "atk": 9},
-	{"id": "ghoul", "name": "Ghoul Lapar", "hp": 62, "atk": 12},
-	{"id": "banshee", "name": "Banshee Meratap", "hp": 54, "atk": 16},
-	{"id": "knight", "name": "Ksatria Tanpa Kepala", "hp": 90, "atk": 14},
+	{"id": "rat", "name": "Grave Rat", "hp": 30, "atk": 6},
+	{"id": "skeleton", "name": "Skeleton Soldier", "hp": 48, "atk": 9},
+	{"id": "ghoul", "name": "Hungry Ghoul", "hp": 62, "atk": 12},
+	{"id": "banshee", "name": "Wailing Banshee", "hp": 54, "atk": 16},
+	{"id": "knight", "name": "Headless Knight", "hp": 90, "atk": 14},
 ]
 const BOSSES := [
-	{"id": "warden", "name": "Penjaga Katakomba", "hp": 160, "atk": 16},
-	{"id": "bone_dragon", "name": "Naga Tulang", "hp": 240, "atk": 20},
-	{"id": "lich", "name": "Lich Purba", "hp": 320, "atk": 24},
+	{"id": "warden", "name": "Catacomb Warden", "hp": 160, "atk": 16},
+	{"id": "bone_dragon", "name": "Bone Dragon", "hp": 240, "atk": 20},
+	{"id": "lich", "name": "Elder Lich", "hp": 320, "atk": 24},
 ]
 const BOSS_EVERY := 5
 
@@ -31,10 +31,14 @@ var doors: Array = []
 var monster: Dictionary = {}
 var message: String = ""
 var rooms_cleared: int = 0
+var kills: int = 0
+var items: Array = []
+var item_pool: Array = []
 var bosses_slain: int = 0
 var rng := RandomNumberGenerator.new()
 
-func start(start_depth: int, hero_hp: float, hero_atk: float, seed: int = -1) -> void:
+func start(start_depth: int, hero_hp: float, hero_atk: float, seed: int = -1, pool: Array = []) -> void:
+	item_pool = pool
 	if seed >= 0:
 		rng.seed = seed
 	else:
@@ -48,7 +52,9 @@ func start(start_depth: int, hero_hp: float, hero_atk: float, seed: int = -1) ->
 	shards = 0
 	rooms_cleared = 0
 	bosses_slain = 0
-	message = "Kau turun ke Katakomba kedalaman %d. Pilih sebuah pintu." % depth
+	kills = 0
+	items = []
+	message = "You descend into the catacombs, depth %d. Choose a door." % depth
 	_new_doors()
 
 func is_boss_room() -> bool:
@@ -95,13 +101,16 @@ func choose(index: int) -> void:
 			var extra := ""
 			if rng.randf() < 0.25:
 				shards += 1
-				extra = " dan 1 Pecahan Jiwa"
-			message = "Peti tua berisi %d emas%s." % [int(g), extra]
+				extra = ", 1 Soul Shard"
+			var found := _drop(0.6)
+			if found != "":
+				extra += ", " + found
+			message = "An old chest: %d gold%s." % [int(g), extra]
 			_advance()
 		"trap":
 			var dmg := roundf(max_hp * rng.randf_range(0.12, 0.22))
 			hp -= dmg
-			message = "Jebakan duri! Kau kehilangan %d nyawa." % int(dmg)
+			message = "Spike trap! You lose %d health." % int(dmg)
 			if hp <= 0.0:
 				_die()
 			else:
@@ -109,12 +118,13 @@ func choose(index: int) -> void:
 		"shrine":
 			var heal := roundf(max_hp * 0.35)
 			hp = minf(max_hp, hp + heal)
-			message = "Altar suci memulihkan %d nyawa." % int(heal)
+			message = "A holy shrine restores %d health." % int(heal)
 			_advance()
 		"relic":
 			shards += 2
 			gold += roundf(20.0 * _scale() * float(depth))
-			message = "Relik kuno! +2 Pecahan Jiwa."
+			var f2 := _drop(1.0)
+			message = "Ancient relic cache! +2 Soul Shards%s." % ((", " + f2) if f2 != "" else "")
 			_advance()
 
 func _begin_combat(m: Dictionary, boss: bool) -> void:
@@ -125,7 +135,7 @@ func _begin_combat(m: Dictionary, boss: bool) -> void:
 		"atk": roundf(float(m["atk"]) * s),
 	}
 	state = "combat"
-	message = "%s menghadang!%s" % [String(m["name"]), " (BOS)" if boss else ""]
+	message = "%s blocks your path!%s" % [String(m["name"]), " (BOSS)" if boss else ""]
 
 ## accuracy: 0 = total miss, 1 = perfect strike. Returns damage dealt.
 func strike(accuracy: float) -> float:
@@ -146,9 +156,9 @@ func strike(accuracy: float) -> float:
 	var taken := roundf(float(monster["atk"]) * (1.25 - accuracy * 0.9))
 	hp -= taken
 	if dmg == 0.0:
-		message = "Meleset! %s membalas %d." % [String(monster["name"]), int(taken)]
+		message = "Miss! %s hits back for %d." % [String(monster["name"]), int(taken)]
 	else:
-		message = "%s%d kerusakan. %s membalas %d." % ["KRITIS! " if crit else "", int(dmg), String(monster["name"]), int(taken)]
+		message = "%s%d damage. %s hits back for %d." % ["CRITICAL! " if crit else "", int(dmg), String(monster["name"]), int(taken)]
 	if hp <= 0.0:
 		_die()
 	return dmg
@@ -164,10 +174,16 @@ func _win_combat() -> void:
 	elif rng.randf() < 0.18:
 		sh = 1
 	shards += sh
-	message = "%s tumbang! +%d emas%s." % [String(monster["name"]), int(g), (" +%d Pecahan Jiwa" % sh) if sh > 0 else ""]
+	kills += 1
+	var trophy := _drop(0.55 if not boss else 1.0)
+	if boss:
+		var t2 := _drop(1.0)
+		if t2 != "":
+			trophy += (", " if trophy != "" else "") + t2
+	message = "%s falls! +%d gold%s%s." % [String(monster["name"]), int(g), (", +%d Soul Shards" % sh) if sh > 0 else "", (", " + trophy) if trophy != "" else ""]
 	if boss:
 		depth += 1
-		message += " Tangga turun ke kedalaman %d terbuka." % depth
+		message += " Stairs to depth %d are open." % depth
 	monster = {}
 	_advance()
 
@@ -180,7 +196,7 @@ func flee() -> void:
 	if hp <= 0.0:
 		_die()
 		return
-	message = "Kau kabur dan terluka %d." % int(taken)
+	message = "You flee, taking %d damage." % int(taken)
 	_advance()
 
 func _advance() -> void:
@@ -193,10 +209,31 @@ func _die() -> void:
 	state = "dead"
 	gold = roundf(gold * 0.5)
 	shards = 0
+	items = items.slice(0, items.size() / 2)
 	monster = {}
-	message = "Kau tumbang di kegelapan. Gargoyle menyeretmu pulang dengan separuh emas."
+	message = "You fall in the dark. The gargoyles drag you home with half your gold and loot."
 
 func retreat() -> void:
 	if state == "choose":
 		state = "retreated"
-		message = "Kau kembali ke menara membawa semua jarahan."
+		message = "You return to the tower with all your loot."
+
+## Rolls an item drop from the pool (rarer items deeper). Returns its name.
+## Pool entries are [id, rarity, name].
+func _drop(chance: float) -> String:
+	if item_pool.is_empty() or rng.randf() > chance:
+		return ""
+	var weights: Array = []
+	var total := 0.0
+	for e in item_pool:
+		var r := int(e[1])
+		var w: float = [1.0, 0.35, 0.12, 0.04, 0.012][r] * (1.0 + 0.4 * float(depth - 1) * float(r))
+		weights.append(w)
+		total += w
+	var roll := rng.randf() * total
+	for i in range(item_pool.size()):
+		roll -= float(weights[i])
+		if roll <= 0.0:
+			items.append(String(item_pool[i][0]))
+			return String(item_pool[i][2])
+	return ""

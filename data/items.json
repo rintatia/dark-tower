@@ -1,0 +1,299 @@
+[
+ {
+  "id": "bone",
+  "name": "Old Bone",
+  "rarity": 0,
+  "essence": "Bone",
+  "shape": "bone",
+  "color": "#e8dcc0",
+  "kind": "material"
+ },
+ {
+  "id": "black_wax",
+  "name": "Black Wax",
+  "rarity": 0,
+  "essence": "Wax",
+  "shape": "drop",
+  "color": "#2a2430",
+  "kind": "material"
+ },
+ {
+  "id": "grave_moss",
+  "name": "Grave Moss",
+  "rarity": 0,
+  "essence": "Moss",
+  "shape": "leaf",
+  "color": "#5fae6b",
+  "kind": "material"
+ },
+ {
+  "id": "raven_feather",
+  "name": "Raven Feather",
+  "rarity": 0,
+  "essence": "Raven",
+  "shape": "feather",
+  "color": "#3a3a4a",
+  "kind": "material"
+ },
+ {
+  "id": "tomb_dust",
+  "name": "Tomb Dust",
+  "rarity": 0,
+  "essence": "Dust",
+  "shape": "dust",
+  "color": "#a89a88",
+  "kind": "material"
+ },
+ {
+  "id": "rusty_iron",
+  "name": "Rusty Iron",
+  "rarity": 0,
+  "essence": "Iron",
+  "shape": "ingot",
+  "color": "#8a5a3a",
+  "kind": "material"
+ },
+ {
+  "id": "rat_blood",
+  "name": "Rat Blood",
+  "rarity": 0,
+  "essence": "Gore",
+  "shape": "drop",
+  "color": "#a0101e",
+  "kind": "material"
+ },
+ {
+  "id": "shroud_cloth",
+  "name": "Shroud Cloth",
+  "rarity": 0,
+  "essence": "Shroud",
+  "shape": "cloth",
+  "color": "#cfc6b8",
+  "kind": "material"
+ },
+ {
+  "id": "vampire_fang",
+  "name": "Vampire Fang",
+  "rarity": 1,
+  "essence": "Fang",
+  "shape": "fang",
+  "color": "#f0e8e0",
+  "kind": "material"
+ },
+ {
+  "id": "mana_crystal",
+  "name": "Mana Crystal",
+  "rarity": 1,
+  "essence": "Mana",
+  "shape": "crystal",
+  "color": "#4aa8ff",
+  "kind": "material"
+ },
+ {
+  "id": "soul_ash",
+  "name": "Soul Ash",
+  "rarity": 1,
+  "essence": "Ash",
+  "shape": "dust",
+  "color": "#7affd0",
+  "kind": "material"
+ },
+ {
+  "id": "mandrake_root",
+  "name": "Mandrake Root",
+  "rarity": 1,
+  "essence": "Mandrake",
+  "shape": "leaf",
+  "color": "#b08a4a",
+  "kind": "material"
+ },
+ {
+  "id": "ghoul_eye",
+  "name": "Ghoul Eye",
+  "rarity": 1,
+  "essence": "Ghoul",
+  "shape": "eye",
+  "color": "#c0e040",
+  "kind": "material"
+ },
+ {
+  "id": "wraith_silk",
+  "name": "Wraith Silk",
+  "rarity": 1,
+  "essence": "Wraith",
+  "shape": "cloth",
+  "color": "#b9d6ff",
+  "kind": "material"
+ },
+ {
+  "id": "banshee_tear",
+  "name": "Banshee Tear",
+  "rarity": 2,
+  "essence": "Banshee",
+  "shape": "drop",
+  "color": "#d0e8ff",
+  "kind": "material"
+ },
+ {
+  "id": "golem_heart",
+  "name": "Golem Heart",
+  "rarity": 2,
+  "essence": "Golem",
+  "shape": "heart",
+  "color": "#ff7a3a",
+  "kind": "material"
+ },
+ {
+  "id": "grimoire_ink",
+  "name": "Grimoire Ink",
+  "rarity": 2,
+  "essence": "Ink",
+  "shape": "book",
+  "color": "#a882ff",
+  "kind": "material"
+ },
+ {
+  "id": "shadow_essence",
+  "name": "Shadow Essence",
+  "rarity": 2,
+  "essence": "Shadow",
+  "shape": "orb",
+  "color": "#5a2a8a",
+  "kind": "material"
+ },
+ {
+  "id": "lich_crown",
+  "name": "Lich Crown Shard",
+  "rarity": 3,
+  "essence": "Lich",
+  "shape": "crown",
+  "color": "#c49bff",
+  "kind": "material"
+ },
+ {
+  "id": "moon_blood",
+  "name": "Blood of the Moon",
+  "rarity": 3,
+  "essence": "Moon",
+  "shape": "drop",
+  "color": "#ff2a4a",
+  "kind": "material"
+ },
+ {
+  "id": "dead_star",
+  "name": "Dead Star Fragment",
+  "rarity": 4,
+  "essence": "Star",
+  "shape": "star",
+  "color": "#ffe080",
+  "kind": "material"
+ },
+ {
+  "id": "ghostcap",
+  "name": "Ghostcap Mushroom",
+  "rarity": 0,
+  "essence": "Ghostcap",
+  "shape": "leaf",
+  "color": "#d8e8ff",
+  "kind": "material"
+ },
+ {
+  "id": "blood_rose",
+  "name": "Blood Rose",
+  "rarity": 1,
+  "essence": "Rose",
+  "shape": "leaf",
+  "color": "#d0183a",
+  "kind": "material"
+ },
+ {
+  "id": "nightshade",
+  "name": "Nightshade",
+  "rarity": 1,
+  "essence": "Nightshade",
+  "shape": "leaf",
+  "color": "#6a3aa0",
+  "kind": "material"
+ },
+ {
+  "id": "moonpetal",
+  "name": "Moonpetal",
+  "rarity": 2,
+  "essence": "Moonpetal",
+  "shape": "leaf",
+  "color": "#f0e8ff",
+  "kind": "material"
+ },
+ {
+  "id": "moss_spores",
+  "name": "Moss Spores",
+  "rarity": 0,
+  "essence": "Spore",
+  "shape": "seed",
+  "color": "#5fae6b",
+  "kind": "seed",
+  "grows": "grave_moss",
+  "yield": 3,
+  "grow_time": 120
+ },
+ {
+  "id": "ghostcap_spores",
+  "name": "Ghostcap Spores",
+  "rarity": 0,
+  "essence": "Spore",
+  "shape": "seed",
+  "color": "#d8e8ff",
+  "kind": "seed",
+  "grows": "ghostcap",
+  "yield": 3,
+  "grow_time": 180
+ },
+ {
+  "id": "mandrake_seed",
+  "name": "Mandrake Seed",
+  "rarity": 0,
+  "essence": "Seed",
+  "shape": "seed",
+  "color": "#b08a4a",
+  "kind": "seed",
+  "grows": "mandrake_root",
+  "yield": 2,
+  "grow_time": 360
+ },
+ {
+  "id": "nightshade_seed",
+  "name": "Nightshade Seed",
+  "rarity": 1,
+  "essence": "Seed",
+  "shape": "seed",
+  "color": "#6a3aa0",
+  "kind": "seed",
+  "grows": "nightshade",
+  "yield": 2,
+  "grow_time": 480
+ },
+ {
+  "id": "bloodrose_seed",
+  "name": "Blood Rose Seed",
+  "rarity": 1,
+  "essence": "Seed",
+  "shape": "seed",
+  "color": "#d0183a",
+  "kind": "seed",
+  "grows": "blood_rose",
+  "yield": 2,
+  "grow_time": 600
+ },
+ {
+  "id": "moonflower_seed",
+  "name": "Moonflower Seed",
+  "rarity": 2,
+  "essence": "Seed",
+  "shape": "seed",
+  "color": "#f0e8ff",
+  "kind": "seed",
+  "grows": "moonpetal",
+  "yield": 2,
+  "grow_time": 1200
+ }
+]

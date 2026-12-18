@@ -8,7 +8,8 @@ signal sky_tapped
 signal crypt_dig_tapped
 
 const FLOOR_H := 130.0
-const SLOT_W := 186.0
+const SLOT_W := 93.0
+const TOWER_W := 558.0
 const SHAFT_X := 26.0
 const SHAFT_W := 64.0
 const ROOMS_X := 100.0
@@ -41,7 +42,7 @@ func _process(delta: float) -> void:
 
 # ------------------------------------------------------------------ geometry
 static func level_rect(level: int) -> Rect2:
-	return Rect2(ROOMS_X, -float(level + 1) * FLOOR_H, SLOT_W * 3.0, FLOOR_H)
+	return Rect2(ROOMS_X, -float(level + 1) * FLOOR_H, TOWER_W, FLOOR_H)
 
 static func slot_rect(level: int, slot: int, width: int = 1) -> Rect2:
 	return Rect2(ROOMS_X + float(slot) * SLOT_W, -float(level + 1) * FLOOR_H, SLOT_W * float(width), FLOOR_H)
@@ -60,35 +61,38 @@ func _clamp_camera() -> void:
 	cam.position.x = 360.0
 
 # ------------------------------------------------------------------ input
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton:
-		var mb: InputEventMouseButton = event
-		if mb.button_index == MOUSE_BUTTON_LEFT:
-			if mb.pressed:
-				_pressing = true
-				_dragged = false
-				_press_pos = mb.position
-			else:
-				if _pressing and not _dragged:
-					_tap(get_global_mouse_position())
-				_pressing = false
-		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-			cam.position.y -= 60.0
-		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			cam.position.y += 60.0
-	elif event is InputEventMouseMotion and _pressing:
-		var mm: InputEventMouseMotion = event
-		if mm.position.distance_to(_press_pos) > TAP_SLOP:
-			_dragged = true
-		if _dragged:
-			cam.position.y -= mm.relative.y / cam.zoom.y
+## Input arrives from the HUD's touch layer (the world renders inside a
+## low-resolution SubViewport, so screen and world are converted here).
+const PIXEL := 3.0
+var zoomed_out: bool = false
+
+func view_scale() -> float:
+	return cam.zoom.x * PIXEL
+
+func screen_to_world(screen: Vector2, screen_size: Vector2) -> Vector2:
+	return cam.position + (screen - screen_size * 0.5) / view_scale()
+
+func world_to_screen(world: Vector2, screen_size: Vector2) -> Vector2:
+	return (world - cam.position) * view_scale() + screen_size * 0.5
+
+func drag_screen(dy: float) -> void:
+	cam.position.y -= dy / view_scale()
+
+func tap_screen(screen: Vector2, screen_size: Vector2) -> void:
+	_tap(screen_to_world(screen, screen_size))
+
+func toggle_zoom() -> void:
+	zoomed_out = not zoomed_out
+	var z := 1.0 / (PIXEL * (2.0 if zoomed_out else 1.0))
+	var tw := create_tween()
+	tw.tween_property(cam, "zoom", Vector2(z, z), 0.3).set_trans(Tween.TRANS_SINE)
 
 func _tap(world: Vector2) -> void:
 	var level := int(floorf(-world.y / FLOOR_H))
 	if world.x >= SHAFT_X and world.x < SHAFT_X + SHAFT_W and Game.floor_exists(level):
 		lift_tapped.emit()
 		return
-	if world.x < ROOMS_X or world.x >= ROOMS_X + SLOT_W * 3.0:
+	if world.x < ROOMS_X or world.x >= ROOMS_X + TOWER_W:
 		return
 	var slot := int((world.x - ROOMS_X) / SLOT_W)
 	if level > Game.top:
@@ -103,6 +107,10 @@ func _tap(world: Vector2) -> void:
 	slot_tapped.emit(level, slot)
 
 # ------------------------------------------------------------------ drawing
+## World text is drawn crisp by the HUD overlay, not inside the pixel view.
+func _text(_f: Font, _p: Vector2, _s: String, _a: int = 0, _w: float = -1.0, _sz: int = 16, _c: Color = Color.WHITE) -> void:
+	pass
+
 func _draw() -> void:
 	var vp := get_viewport_rect().size / cam.zoom
 	var view := Rect2(cam.position - vp * 0.5, vp)
@@ -210,11 +218,11 @@ func _draw_ground(view: Rect2) -> void:
 		var rx := rng.randf_range(x0, x1)
 		var rr := rng.randf_range(4.0, 14.0)
 		var side := rng.randf()
-		if side < 0.5 and (rx < SHAFT_X - 10.0 or rx > ROOMS_X + SLOT_W * 3.0 + 20.0):
+		if side < 0.5 and (rx < SHAFT_X - 10.0 or rx > ROOMS_X + TOWER_W + 20.0):
 			draw_circle(Vector2(rx, y), rr, Color("3a2a26"))
 			draw_circle(Vector2(rx - rr * 0.3, y - rr * 0.3), rr * 0.4, Color("4a3632"))
 		var bx := rng.randf_range(x0, x1)
-		if bx < SHAFT_X - 20.0 or bx > ROOMS_X + SLOT_W * 3.0 + 30.0:
+		if bx < SHAFT_X - 20.0 or bx > ROOMS_X + TOWER_W + 30.0:
 			draw_line(Vector2(bx - 6, y + 14), Vector2(bx + 6, y + 12), Color("6a6050"), 2.0)
 	# graveyard surface strip
 	draw_rect(Rect2(x0, gy - 6.0, x1 - x0, 8.0), Color("1a1612"))
@@ -222,7 +230,7 @@ func _draw_ground(view: Rect2) -> void:
 		_grave(Vector2(gx + 20.0, gy - 4.0))
 	var dig_y := float(-Game.bottom) * FLOOR_H + 70.0
 	var font := ThemeDB.fallback_font
-	draw_string(font, Vector2(ROOMS_X, dig_y), "Ketuk tanah untuk menggali kripta baru", HORIZONTAL_ALIGNMENT_CENTER, SLOT_W * 3.0, 15, Color(1, 0.85, 0.7, 0.3 + 0.15 * sin(t * 2.0)))
+	_text(font, Vector2(ROOMS_X, dig_y), "Tap the earth to dig a new crypt", HORIZONTAL_ALIGNMENT_CENTER, TOWER_W, 15, Color(1, 0.85, 0.7, 0.3 + 0.15 * sin(t * 2.0)))
 	_dead_tree(Vector2(-20.0, gy - 4.0), 1.0)
 	_dead_tree(Vector2(760.0, gy - 4.0), 1.2)
 
@@ -310,7 +318,7 @@ func _draw_lobby(lr: Rect2) -> void:
 		var x := lr.position.x + 20.0 + ph * (lr.size.x - 40.0)
 		DarkArt.resident(self, Vector2(x, floor_y), 1.0, t + float(i), Color("4a3a5a"), 1.0, true)
 	var font := ThemeDB.fallback_font
-	draw_string(font, Vector2(lr.position.x + 8.0, lr.position.y + 18.0), "GERBANG DARK TOWER", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.9, 0.8, 0.7, 0.8))
+	_text(font, Vector2(lr.position.x + 8.0, lr.position.y + 18.0), "DARK TOWER GATE", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.9, 0.8, 0.7, 0.8))
 	draw_rect(Rect2(lr.position.x, lr.end.y - 8.0, lr.size.x, 8.0), Color("1c1820"))
 
 func _draw_room(key: String) -> void:
@@ -350,8 +358,7 @@ func _draw_room(key: String) -> void:
 			DarkArt.emergency(self, rect.grow(-2.0), String(r["em"]), t)
 	# label strip
 	var font := ThemeDB.fallback_font
-	draw_rect(Rect2(rect.position + Vector2(4, 4), Vector2(rect.size.x - 8.0, 18.0)), Color(0, 0, 0, 0.45))
-	draw_string(font, rect.position + Vector2(8, 18), String(d["name"]), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 40.0, 13, accent.lightened(0.35))
+	_text(font, rect.position + Vector2(8, 18), String(d["name"]), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 40.0, 13, accent.lightened(0.35))
 	for i in range(int(r["lvl"])):
 		_star(rect.position + Vector2(rect.size.x - 12.0 - i * 10.0, 13.0), 4.0, Color("ffcc40"))
 	# condition bar
@@ -431,8 +438,8 @@ func _draw_construction(rect: Rect2, key: String) -> void:
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * prog, bar.size.y)), Color("b070ff"))
 	draw_rect(bar, Color("d8c0ff"), false, 1.0)
 	var font := ThemeDB.fallback_font
-	var txt := "MENUNGGU PEKERJA" if waiting else "MEMBANGUN %d%%" % int(prog * 100.0)
-	draw_string(font, bar.position + Vector2(0, -6), txt, HORIZONTAL_ALIGNMENT_CENTER, bar.size.x, 12, Color("e8d8ff"))
+	var txt := "WAITING FOR GARGOYLES" if waiting else "BUILDING %d%%" % int(prog * 100.0)
+	_text(font, bar.position + Vector2(0, -6), txt, HORIZONTAL_ALIGNMENT_CENTER, bar.size.x, 12, Color("e8d8ff"))
 	if not waiting:
 		var bp := rect.position + Vector2(rect.size.x * (0.5 + 0.3 * sin(t * 1.3)), 40.0 + sin(t * 4.0) * 6.0)
 		DarkArt.builder(self, bp, 1.0, t)
@@ -471,9 +478,8 @@ func _draw_pending_floors() -> void:
 				_draw_bricks(Rect2(lr.position.x, lr.position.y, w, lr.size.y), Color("1c1416"))
 				draw_circle(Vector2(lr.position.x + w, lr.get_center().y), 26.0, Color("3a2a26"))
 			var font := ThemeDB.fallback_font
-			var txt := ("MENUNGGU PEKERJA" if waiting else "%s %d%%" % ["MEMBANGUN" if kind == "floor" else "MENGGALI", int(prog * 100.0)])
-			draw_rect(Rect2(lr.get_center() + Vector2(-90, -14), Vector2(180, 24)), Color(0, 0, 0, 0.6))
-			draw_string(font, lr.get_center() + Vector2(-90, 4), txt, HORIZONTAL_ALIGNMENT_CENTER, 180, 14, Color("e8d8ff"))
+			var txt := ("WAITING FOR GARGOYLES" if waiting else "%s %d%%" % ["BUILDING" if kind == "floor" else "DIGGING", int(prog * 100.0)])
+			_text(font, lr.get_center() + Vector2(-90, 4), txt, HORIZONTAL_ALIGNMENT_CENTER, 180, 14, Color("e8d8ff"))
 			if not waiting:
 				DarkArt.builder(self, lr.position + Vector2(lr.size.x * (0.5 + 0.35 * sin(t * 1.1)), 30.0 + sin(t * 3.0) * 8.0), 1.1, t)
 				DarkArt.builder(self, lr.position + Vector2(lr.size.x * (0.5 - 0.3 * sin(t * 0.9 + 1.0)), 50.0 + sin(t * 2.6) * 8.0), 1.0, t + 2.0)
@@ -490,7 +496,7 @@ func _draw_roof() -> void:
 	var lvl := _roof_level()
 	var base_y := -float(lvl) * FLOOR_H
 	var x0 := SHAFT_X - 14.0
-	var x1 := ROOMS_X + SLOT_W * 3.0 + 14.0
+	var x1 := ROOMS_X + TOWER_W + 14.0
 	var col := Color("1e1824")
 	var col2 := Color("2e2636")
 	# battlement
@@ -518,7 +524,7 @@ func _draw_roof() -> void:
 		var sway := sin(t * 2.0 + float(i)) * 4.0
 		draw_colored_polygon(PackedVector2Array([tip + Vector2(0, -24), tip + Vector2(22, -20 + sway), tip + Vector2(0, -14)]), Color("8a1020"))
 	var font := ThemeDB.fallback_font
-	draw_string(font, Vector2(x0, base_y - 300.0), "Ketuk langit untuk membangun lantai baru", HORIZONTAL_ALIGNMENT_CENTER, x1 - x0, 14, Color(1, 1, 1, 0.35 + 0.15 * sin(t * 2.0)))
+	_text(font, Vector2(x0, base_y - 300.0), "Tap the sky to raise a new floor", HORIZONTAL_ALIGNMENT_CENTER, x1 - x0, 14, Color(1, 1, 1, 0.35 + 0.15 * sin(t * 2.0)))
 
 func _draw_lift() -> void:
 	var y_top := -float(Game.top + 1) * FLOOR_H
@@ -532,10 +538,9 @@ func _draw_lift() -> void:
 		var fy := -float(level) * FLOOR_H
 		draw_rect(Rect2(SHAFT_X, fy - 6.0, SHAFT_W, 6.0), Color("1c1820"))
 		var font := ThemeDB.fallback_font
-		draw_rect(Rect2(SHAFT_X + 9.0, fy - FLOOR_H + 4.0, SHAFT_W - 18.0, 18.0), Color("0e0a12"))
-		draw_string(font, Vector2(SHAFT_X, fy - FLOOR_H + 18.0), Game.floor_label(level), HORIZONTAL_ALIGNMENT_CENTER, SHAFT_W, 13, Color(0.85, 0.75, 0.9, 0.75))
+		_text(font, Vector2(SHAFT_X, fy - FLOOR_H + 18.0), Game.floor_label(level), HORIZONTAL_ALIGNMENT_CENTER, SHAFT_W, 13, Color(0.85, 0.75, 0.9, 0.75))
 		if absi(level) > Game.lift_reach():
-			draw_string(font, Vector2(SHAFT_X, fy - FLOOR_H + 34.0), "jauh", HORIZONTAL_ALIGNMENT_CENTER, SHAFT_W, 11, Color("ff7070"))
+			_text(font, Vector2(SHAFT_X, fy - FLOOR_H + 34.0), "far", HORIZONTAL_ALIGNMENT_CENTER, SHAFT_W, 11, Color("ff7070"))
 	# car movement: hops between pseudo-random floors, faster with lift level
 	var seg_len := 3.2 / (1.0 + 0.35 * float(Game.lift_level - 1))
 	var seg := int(floorf(t / seg_len))
@@ -566,7 +571,7 @@ func _draw_tower_frame() -> void:
 	var y_top := -float(Game.top + 1) * FLOOR_H
 	var y_bot := -float(Game.bottom) * FLOOR_H
 	var x0 := SHAFT_X - WALL
-	var x1 := ROOMS_X + SLOT_W * 3.0
+	var x1 := ROOMS_X + TOWER_W
 	var col := Color("2e2636")
 	draw_rect(Rect2(x0, y_top, WALL, y_bot - y_top), col)
 	draw_rect(Rect2(x1, y_top, WALL, y_bot - y_top), col)

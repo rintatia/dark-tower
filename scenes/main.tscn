@@ -5,12 +5,33 @@
 
 [node name="Main" type="Node"]
 
-[node name="TowerView" type="Node2D" parent="."]
+[node name="PixelView" type="SubViewportContainer" parent="."]
+texture_filter = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+stretch = true
+stretch_shrink = 3
+
+[node name="World" type="SubViewport" parent="PixelView"]
+handle_input_locally = false
+gui_disable_input = true
+snap_2d_transforms_to_pixel = true
+snap_2d_vertices_to_pixel = true
+canvas_item_default_texture_filter = 0
+size = Vector2i(240, 427)
+render_target_update_mode = 4
+
+[node name="TowerView" type="Node2D" parent="PixelView/World"]
 script = ExtResource("1_tower")
 
-[node name="Camera" type="Camera2D" parent="TowerView"]
+[node name="Camera" type="Camera2D" parent="PixelView/World/TowerView"]
 position = Vector2(360, -150)
+zoom = Vector2(0.333333, 0.333333)
 
 [node name="HUD" type="CanvasLayer" parent="."]
 script = ExtResource("2_hud")
-tower_path = NodePath("../TowerView")
+tower_path = NodePath("../PixelView/World/TowerView")
