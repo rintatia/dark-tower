@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#07040e"/><stop offset="0.7" stop-color="#2a0c18"/><stop offset="1" stop-color="#5a1a22"/>
+    </linearGradient>
+    <radialGradient id="moon"><stop offset="0" stop-color="#ff5060"/><stop offset="1" stop-color="#a0101e"/></radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="48" fill="url(#sky)"/>
+  <circle cx="186" cy="70" r="34" fill="url(#moon)" opacity="0.95"/>
+  <path d="M96 236 V110 L106 100 V70 L128 22 L150 70 V100 L160 110 V236 Z" fill="#1e1824"/>
+  <path d="M70 236 V150 L80 120 L90 150 V236 Z M166 236 V150 L176 120 L186 150 V236 Z" fill="#161118"/>
+  <rect x="120" y="80" width="16" height="22" rx="8" fill="#ff3a4a"/>
+  <rect x="112" y="130" width="12" height="18" rx="6" fill="#ffb040"/>
+  <rect x="132" y="160" width="12" height="18" rx="6" fill="#b070ff"/>
+  <rect x="112" y="192" width="12" height="18" rx="6" fill="#7affd0"/>
+  <path d="M112 236 v-18 a16 16 0 0 1 32 0 v18 z" fill="#0a0608"/>
+  <rect x="0" y="232" width="256" height="24" fill="#120a0c"/>
+</svg>

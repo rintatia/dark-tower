@@ -1,0 +1,8 @@
+.godot/
+.export/
+build/
+*.apk
+*.keystore
+*.jks
+*.p12
+screenshots/_raw/

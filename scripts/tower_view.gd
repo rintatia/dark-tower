@@ -1,0 +1,612 @@
+extends Node2D
+## Draws the Dark Tower cross-section (sky, crypts, floors, rooms, lift,
+## residents, weather) and turns taps into slot selections.
+
+signal slot_tapped(level: int, slot: int)
+signal lift_tapped
+signal sky_tapped
+signal crypt_dig_tapped
+
+const FLOOR_H := 130.0
+const SLOT_W := 186.0
+const SHAFT_X := 26.0
+const SHAFT_W := 64.0
+const ROOMS_X := 100.0
+const WALL := 10.0
+const TAP_SLOP := 14.0
+
+@onready var cam: Camera2D = $Camera
+
+var t: float = 0.0
+var selected: Vector2i = Vector2i(9999, -1)
+var _press_pos: Vector2 = Vector2.ZERO
+var _pressing: bool = false
+var _dragged: bool = false
+var _stars: Array = []
+var _fog: Array = []
+
+func _ready() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 666
+	for i in range(140):
+		_stars.append(Vector3(rng.randf_range(-200.0, 920.0), rng.randf_range(0.0, 1.0), rng.randf_range(0.5, 2.0)))
+	for i in range(18):
+		_fog.append(Vector3(rng.randf_range(-100.0, 820.0), rng.randf_range(-30.0, 10.0), rng.randf_range(40.0, 110.0)))
+	cam.position = Vector2(360.0, -FLOOR_H * 1.2)
+
+func _process(delta: float) -> void:
+	t += delta
+	_clamp_camera()
+	queue_redraw()
+
+# ------------------------------------------------------------------ geometry
+static func level_rect(level: int) -> Rect2:
+	return Rect2(ROOMS_X, -float(level + 1) * FLOOR_H, SLOT_W * 3.0, FLOOR_H)
+
+static func slot_rect(level: int, slot: int, width: int = 1) -> Rect2:
+	return Rect2(ROOMS_X + float(slot) * SLOT_W, -float(level + 1) * FLOOR_H, SLOT_W * float(width), FLOOR_H)
+
+func focus_level(level: int) -> void:
+	var tw := create_tween()
+	tw.tween_property(cam, "position:y", -float(level) * FLOOR_H - FLOOR_H * 0.5, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+func _clamp_camera() -> void:
+	var half := get_viewport_rect().size.y * 0.5 / cam.zoom.y
+	var min_y := -float(Game.top + 3) * FLOOR_H + half - 280.0
+	var max_y := float(-Game.bottom + 1) * FLOOR_H - half + 420.0
+	if min_y > max_y:
+		min_y = max_y
+	cam.position.y = clampf(cam.position.y, min_y, max_y)
+	cam.position.x = 360.0
+
+# ------------------------------------------------------------------ input
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_pressing = true
+				_dragged = false
+				_press_pos = mb.position
+			else:
+				if _pressing and not _dragged:
+					_tap(get_global_mouse_position())
+				_pressing = false
+		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			cam.position.y -= 60.0
+		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			cam.position.y += 60.0
+	elif event is InputEventMouseMotion and _pressing:
+		var mm: InputEventMouseMotion = event
+		if mm.position.distance_to(_press_pos) > TAP_SLOP:
+			_dragged = true
+		if _dragged:
+			cam.position.y -= mm.relative.y / cam.zoom.y
+
+func _tap(world: Vector2) -> void:
+	var level := int(floorf(-world.y / FLOOR_H))
+	if world.x >= SHAFT_X and world.x < SHAFT_X + SHAFT_W and Game.floor_exists(level):
+		lift_tapped.emit()
+		return
+	if world.x < ROOMS_X or world.x >= ROOMS_X + SLOT_W * 3.0:
+		return
+	var slot := int((world.x - ROOMS_X) / SLOT_W)
+	if level > Game.top:
+		sky_tapped.emit()
+		return
+	if level < Game.bottom:
+		crypt_dig_tapped.emit()
+		return
+	if level == 0:
+		return
+	selected = Vector2i(level, slot)
+	slot_tapped.emit(level, slot)
+
+# ------------------------------------------------------------------ drawing
+func _draw() -> void:
+	var vp := get_viewport_rect().size / cam.zoom
+	var view := Rect2(cam.position - vp * 0.5, vp)
+	_draw_sky(view)
+	_draw_ground(view)
+	for level in range(Game.bottom, Game.top + 1):
+		var r := level_rect(level)
+		if r.end.y < view.position.y - 20.0 or r.position.y > view.end.y + 20.0:
+			continue
+		_draw_floor(level)
+	_draw_pending_floors()
+	_draw_roof()
+	_draw_lift()
+	_draw_tower_frame()
+	_draw_fog(view)
+	_draw_bats(view)
+	_draw_selection()
+
+func _sky_colors() -> Array:
+	var tod := Game.time_of_day
+	var day := clampf(sin((tod - 0.25) * TAU) * 0.5 + 0.5, 0.0, 1.0)
+	var top_col := Color("07040e").lerp(Color("3a2440"), day)
+	var mid_col := Color("170a1e").lerp(Color("7a3a3a"), day)
+	var low_col := Color("2a0c18").lerp(Color("c06a40"), day * 0.85)
+	return [top_col, mid_col, low_col, day]
+
+func _draw_sky(view: Rect2) -> void:
+	var cols := _sky_colors()
+	var day: float = cols[3]
+	var sky_top := view.position.y
+	var ground := 0.0
+	if sky_top < ground:
+		var bottom_y := minf(view.end.y, ground)
+		var h := ground - (-float(Game.top + 6) * FLOOR_H)
+		var x0 := view.position.x - 10.0
+		var x1 := view.end.x + 10.0
+		var y_hi := sky_top
+		var f_hi := clampf((ground - y_hi) / h, 0.0, 1.0)
+		var f_lo := clampf((ground - bottom_y) / h, 0.0, 1.0)
+		var c_hi: Color = (cols[1] as Color).lerp(cols[0], f_hi) if f_hi > 0.3 else (cols[2] as Color).lerp(cols[1], f_hi / 0.3)
+		var c_lo: Color = (cols[1] as Color).lerp(cols[0], f_lo) if f_lo > 0.3 else (cols[2] as Color).lerp(cols[1], f_lo / 0.3)
+		draw_polygon(PackedVector2Array([Vector2(x0, y_hi), Vector2(x1, y_hi), Vector2(x1, bottom_y), Vector2(x0, bottom_y)]), PackedColorArray([c_hi, c_hi, c_lo, c_lo]))
+		# stars (fixed to screen, fade by day)
+		var star_a := 1.0 - day
+		if star_a > 0.02:
+			for st in _stars:
+				var v: Vector3 = st
+				var sp := Vector2(view.position.x + v.x * view.size.x / 720.0, view.position.y + v.y * view.size.y * 0.8)
+				if sp.y < ground - 60.0:
+					var tw := 0.5 + 0.5 * sin(t * v.z * 2.0 + v.x)
+					draw_circle(sp, v.z * 0.8, Color(1, 0.92, 0.95, star_a * tw * 0.9))
+		# blood moon (screen-fixed, gentle arc)
+		var moon_p := Vector2(view.position.x + 560.0, view.position.y + 210.0 - sin(Game.time_of_day * PI) * 40.0)
+		if moon_p.y < ground - 40.0:
+			var mc := Color("d0202a").lerp(Color("f0d8c8"), day * 0.6)
+			DarkArt.glow(self, moon_p, 70.0, mc, 0.5)
+			draw_circle(moon_p, 34.0, mc)
+			draw_circle(moon_p + Vector2(-10, -6), 6.0, mc.darkened(0.15))
+			draw_circle(moon_p + Vector2(12, 10), 4.0, mc.darkened(0.15))
+		# distant spires (parallax)
+		var par := (cam.position.y) * 0.25
+		_draw_spires(view, ground - 40.0 + par * 0.0, Color("120814").lerp(Color("4a2a34"), day * 0.5), 0.0)
+		_draw_spires(view, ground, Color("0a050c").lerp(Color("2a1820"), day * 0.5), 137.0)
+
+func _draw_spires(view: Rect2, base_y: float, col: Color, seed: float) -> void:
+	if base_y < view.position.y:
+		return
+	var pts := PackedVector2Array()
+	var x := view.position.x - 40.0
+	pts.append(Vector2(x, base_y))
+	var i := 0
+	while x < view.end.x + 40.0:
+		var hsh := sin(float(i) * 12.9898 + seed) * 43758.5453
+		var r := hsh - floorf(hsh)
+		var w := 30.0 + r * 50.0
+		var h := 40.0 + r * 150.0
+		if (i + int(seed)) % 3 == 0:
+			pts.append(Vector2(x + w * 0.2, base_y - h * 0.6))
+			pts.append(Vector2(x + w * 0.5, base_y - h))
+			pts.append(Vector2(x + w * 0.8, base_y - h * 0.6))
+		else:
+			pts.append(Vector2(x + w * 0.5, base_y - h * 0.35))
+		x += w
+		pts.append(Vector2(x, base_y - 10.0))
+		i += 1
+	pts.append(Vector2(x, base_y))
+	draw_colored_polygon(pts, col)
+
+func _draw_ground(view: Rect2) -> void:
+	var gy := 0.0
+	if view.end.y < gy:
+		return
+	var x0 := view.position.x - 10.0
+	var x1 := view.end.x + 10.0
+	var deep := float(-Game.bottom + 6) * FLOOR_H
+	draw_polygon(PackedVector2Array([Vector2(x0, gy), Vector2(x1, gy), Vector2(x1, deep), Vector2(x0, deep)]), PackedColorArray([Color("2a1c1a"), Color("2a1c1a"), Color("0a0608"), Color("0a0608")]))
+	# strata and rocks
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
+	for i in range(int(deep / 40.0)):
+		var y := 20.0 + float(i) * 40.0
+		if y < view.position.y - 20.0 or y > view.end.y + 20.0:
+			rng.randf(); rng.randf(); rng.randf()
+			continue
+		var rx := rng.randf_range(x0, x1)
+		var rr := rng.randf_range(4.0, 14.0)
+		var side := rng.randf()
+		if side < 0.5 and (rx < SHAFT_X - 10.0 or rx > ROOMS_X + SLOT_W * 3.0 + 20.0):
+			draw_circle(Vector2(rx, y), rr, Color("3a2a26"))
+			draw_circle(Vector2(rx - rr * 0.3, y - rr * 0.3), rr * 0.4, Color("4a3632"))
+		var bx := rng.randf_range(x0, x1)
+		if bx < SHAFT_X - 20.0 or bx > ROOMS_X + SLOT_W * 3.0 + 30.0:
+			draw_line(Vector2(bx - 6, y + 14), Vector2(bx + 6, y + 12), Color("6a6050"), 2.0)
+	# graveyard surface strip
+	draw_rect(Rect2(x0, gy - 6.0, x1 - x0, 8.0), Color("1a1612"))
+	for gx in [-60.0, -10.0, 720.0, 770.0, 820.0]:
+		_grave(Vector2(gx + 20.0, gy - 4.0))
+	var dig_y := float(-Game.bottom) * FLOOR_H + 70.0
+	var font := ThemeDB.fallback_font
+	draw_string(font, Vector2(ROOMS_X, dig_y), "Ketuk tanah untuk menggali kripta baru", HORIZONTAL_ALIGNMENT_CENTER, SLOT_W * 3.0, 15, Color(1, 0.85, 0.7, 0.3 + 0.15 * sin(t * 2.0)))
+	_dead_tree(Vector2(-20.0, gy - 4.0), 1.0)
+	_dead_tree(Vector2(760.0, gy - 4.0), 1.2)
+
+func _grave(p: Vector2) -> void:
+	draw_rect(Rect2(p + Vector2(-8, -22), Vector2(16, 22)), Color("4a4652"))
+	draw_circle(p + Vector2(0, -22), 8.0, Color("4a4652"))
+	draw_line(p + Vector2(0, -26), p + Vector2(0, -12), Color("2a2730"), 2.0)
+	draw_line(p + Vector2(-4, -21), p + Vector2(4, -21), Color("2a2730"), 2.0)
+
+func _dead_tree(p: Vector2, s: float) -> void:
+	var col := Color("140c10")
+	draw_line(p, p + Vector2(0, -70) * s, col, 6.0 * s)
+	draw_line(p + Vector2(0, -40) * s, p + Vector2(-26, -70) * s, col, 3.5 * s)
+	draw_line(p + Vector2(0, -55) * s, p + Vector2(22, -88) * s, col, 3.0 * s)
+	draw_line(p + Vector2(-14, -55) * s, p + Vector2(-20, -82) * s, col, 2.0 * s)
+	draw_line(p + Vector2(11, -72) * s, p + Vector2(30, -78) * s, col, 2.0 * s)
+
+func _draw_bricks(r: Rect2, base: Color) -> void:
+	draw_rect(r, base)
+	var row_h := 16.0
+	var rows := int(r.size.y / row_h)
+	var line_col := base.darkened(0.25)
+	for i in range(rows + 1):
+		var y := r.position.y + float(i) * row_h
+		draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), line_col, 1.0)
+		var off := 0.0 if i % 2 == 0 else 15.0
+		var x := r.position.x + off
+		while x < r.end.x:
+			draw_line(Vector2(x, y), Vector2(x, minf(y + row_h, r.end.y)), line_col, 1.0)
+			x += 30.0
+
+func _draw_floor(level: int) -> void:
+	var lr := level_rect(level)
+	if level == 0:
+		_draw_lobby(lr)
+		return
+	var drawn := {}
+	for slot in range(Game.SLOTS):
+		var k := Game.occupant(level, slot)
+		if k == "":
+			_draw_empty_slot(level, slot)
+		elif not drawn.has(k):
+			drawn[k] = true
+			_draw_room(k)
+	# floor slab + label
+	draw_rect(Rect2(lr.position.x, lr.end.y - 8.0, lr.size.x, 8.0), Color("1c1820"))
+	draw_rect(Rect2(lr.position.x, lr.end.y - 8.0, lr.size.x, 2.0), Color("3a3440"))
+
+func _draw_empty_slot(level: int, slot: int) -> void:
+	var r := slot_rect(level, slot)
+	var base := Color("1a1620") if level > 0 else Color("161012")
+	_draw_bricks(r, base)
+	draw_rect(r.grow(-6.0), Color(0, 0, 0, 0.35))
+	var c := r.get_center() + Vector2(0, -4)
+	var a := 0.25 + 0.15 * sin(t * 2.0 + float(slot + level))
+	draw_line(c + Vector2(-12, 0), c + Vector2(12, 0), Color(0.8, 0.6, 1.0, a), 3.0)
+	draw_line(c + Vector2(0, -12), c + Vector2(0, 12), Color(0.8, 0.6, 1.0, a), 3.0)
+	# cobweb corner
+	var cp := r.position + Vector2(4, 4)
+	draw_line(cp, cp + Vector2(22, 0), Color(1, 1, 1, 0.12), 1.0)
+	draw_line(cp, cp + Vector2(0, 22), Color(1, 1, 1, 0.12), 1.0)
+	draw_line(cp, cp + Vector2(16, 16), Color(1, 1, 1, 0.12), 1.0)
+	draw_arc(cp, 12.0, 0.0, PI * 0.5, 6, Color(1, 1, 1, 0.1), 1.0)
+
+func _draw_lobby(lr: Rect2) -> void:
+	_draw_bricks(lr, Color("2a2430"))
+	draw_rect(lr.grow(-4.0), Color(0, 0, 0, 0.25))
+	var floor_y := lr.end.y - 8.0
+	# great doors
+	var dc := Vector2(lr.position.x + lr.size.x * 0.5, floor_y)
+	draw_rect(Rect2(dc + Vector2(-44, -88), Vector2(88, 88)), Color("1a1012"))
+	draw_circle(dc + Vector2(0, -88), 44.0, Color("1a1012"))
+	draw_rect(Rect2(dc + Vector2(-38, -84), Vector2(36, 84)), DarkArt.WOOD_DARK)
+	draw_rect(Rect2(dc + Vector2(2, -84), Vector2(36, 84)), DarkArt.WOOD_DARK)
+	draw_circle(dc + Vector2(-8, -40), 3.0, DarkArt.IRON)
+	draw_circle(dc + Vector2(8, -40), 3.0, DarkArt.IRON)
+	DarkArt.prop(self, "torch", dc + Vector2(-70, -50), 1.2, t, Color.ORANGE, 1.0)
+	DarkArt.prop(self, "torch", dc + Vector2(70, -50), 1.2, t, Color.ORANGE, 2.0)
+	DarkArt.prop(self, "gargoyle", Vector2(lr.position.x + 40.0, floor_y), 1.1, t, Color.WHITE, 3.0)
+	DarkArt.prop(self, "gargoyle", Vector2(lr.end.x - 40.0, floor_y), 1.1, t, Color.WHITE, 4.0)
+	# visitors walking in
+	var n := clampi(Game.visitors / 6, 1, 6)
+	for i in range(n):
+		var ph := fmod(t * 0.06 + float(i) / float(n), 1.0)
+		var x := lr.position.x + 20.0 + ph * (lr.size.x - 40.0)
+		DarkArt.resident(self, Vector2(x, floor_y), 1.0, t + float(i), Color("4a3a5a"), 1.0, true)
+	var font := ThemeDB.fallback_font
+	draw_string(font, Vector2(lr.position.x + 8.0, lr.position.y + 18.0), "GERBANG DARK TOWER", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.9, 0.8, 0.7, 0.8))
+	draw_rect(Rect2(lr.position.x, lr.end.y - 8.0, lr.size.x, 8.0), Color("1c1820"))
+
+func _draw_room(key: String) -> void:
+	var r: Dictionary = Game.rooms[key]
+	var id := String(r["id"])
+	var d := Game.room_def(id)
+	var level := int(r["level"])
+	var slot := int(r["slot"])
+	var w := Game.room_width(id)
+	var rect := slot_rect(level, slot, w)
+	var wall := Color(String(d.get("wall", "#2a2430")))
+	var accent := Color(String(d.get("accent", "#ffffff")))
+	var cond := float(r["cond"])
+	_draw_bricks(rect, wall)
+	# warm interior light from the accent
+	DarkArt.glow(self, rect.get_center() + Vector2(0, 10), minf(rect.size.x * 0.3, 42.0), accent, 0.16)
+	draw_rect(Rect2(rect.position + Vector2(0, rect.size.y - 22.0), Vector2(rect.size.x, 14.0)), wall.darkened(0.35))
+	var floor_p := Vector2(rect.position.x, rect.end.y - 8.0)
+	var props: Array = d.get("props", [])
+	var seed := float(level * 7 + slot * 3)
+	var scale := 1.0
+	for pr in props:
+		var arr: Array = pr
+		var px := rect.position.x + float(arr[1]) * rect.size.x
+		var py_frac := float(arr[2])
+		var py := floor_p.y - (1.0 - py_frac) * (rect.size.y - 8.0)
+		var prop_scale := scale * (1.0 + 0.08 * float(int(r["lvl"]) - 1))
+		DarkArt.prop(self, String(arr[0]), Vector2(px, py), prop_scale, t, accent, seed)
+		seed += 1.7
+	if not Game.is_finished(r):
+		_draw_construction(rect, key)
+	else:
+		_draw_residents(r, d, rect, accent)
+		if cond < 40.0:
+			_draw_haunt(rect, cond)
+		if String(r["em"]) != "":
+			DarkArt.emergency(self, rect.grow(-2.0), String(r["em"]), t)
+	# label strip
+	var font := ThemeDB.fallback_font
+	draw_rect(Rect2(rect.position + Vector2(4, 4), Vector2(rect.size.x - 8.0, 18.0)), Color(0, 0, 0, 0.45))
+	draw_string(font, rect.position + Vector2(8, 18), String(d["name"]), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 40.0, 13, accent.lightened(0.35))
+	for i in range(int(r["lvl"])):
+		_star(rect.position + Vector2(rect.size.x - 12.0 - i * 10.0, 13.0), 4.0, Color("ffcc40"))
+	# condition bar
+	var bar := Rect2(rect.position + Vector2(6, rect.size.y - 6.0), Vector2((rect.size.x - 12.0), 3.0))
+	draw_rect(bar, Color(0, 0, 0, 0.6))
+	var cc := Color("60d070") if cond >= 70.0 else (Color("e0b040") if cond >= 40.0 else Color("e03030"))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * cond / 100.0, bar.size.y)), cc)
+	# vertical separator
+	draw_line(Vector2(rect.end.x, rect.position.y), Vector2(rect.end.x, rect.end.y), Color("0e0c12"), 3.0)
+
+func _star(c: Vector2, r: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in range(10):
+		var ang := -PI * 0.5 + float(i) * PI / 5.0
+		var rr := r if i % 2 == 0 else r * 0.45
+		pts.append(c + Vector2(cos(ang), sin(ang)) * rr)
+	draw_colored_polygon(pts, col)
+
+func _draw_residents(r: Dictionary, d: Dictionary, rect: Rect2, accent: Color) -> void:
+	var cat := String(d.get("cat", ""))
+	var n := 0
+	var robe := accent.darkened(0.45)
+	if cat == "dwelling":
+		n = mini(3, int(d.get("residents", 1)))
+	elif cat == "commerce" or cat == "leisure" or cat == "landmark":
+		n = clampi(int(Game.residents / 12) + 1, 1, 3 if rect.size.x < 300.0 else 6)
+		robe = Color("3a3448")
+	if n == 0:
+		return
+	var floor_y := rect.end.y - 8.0
+	var seed := float(int(r["level"]) * 13 + int(r["slot"]) * 5)
+	for i in range(n):
+		var speed := 0.05 + 0.03 * float(i)
+		var ph := fmod(t * speed + seed * 0.37 + float(i) * 0.31, 2.0)
+		var u := ph if ph < 1.0 else 2.0 - ph
+		var facing := 1.0 if ph < 1.0 else -1.0
+		var x := rect.position.x + 16.0 + u * (rect.size.x - 32.0)
+		var c := robe.lightened(0.12 * float(i))
+		DarkArt.resident(self, Vector2(x, floor_y), 1.15, t + seed + float(i), c, facing, true)
+	# unhappy residents show a dark cloud
+	if cat == "dwelling" and float(r["happy"]) < 35.0:
+		var cp := rect.position + Vector2(rect.size.x * 0.5, 38.0)
+		for j in range(3):
+			draw_circle(cp + Vector2(-10 + j * 10, sin(t * 2.0 + j) * 2.0), 8.0, Color(0.15, 0.12, 0.2, 0.85))
+		draw_line(cp + Vector2(0, 6), cp + Vector2(-4, 16), Color("ffe060"), 2.0)
+		draw_line(cp + Vector2(-4, 16), cp + Vector2(2, 16), Color("ffe060"), 2.0)
+		draw_line(cp + Vector2(2, 16), cp + Vector2(-2, 26), Color("ffe060"), 2.0)
+
+func _draw_haunt(rect: Rect2, cond: float) -> void:
+	var a := (40.0 - cond) / 40.0
+	draw_rect(rect, Color(0.25, 0.4, 0.25, 0.22 * a + 0.08))
+	# cracks
+	var c0 := rect.position + Vector2(rect.size.x * 0.7, 26.0)
+	draw_line(c0, c0 + Vector2(-12, 20), Color(0, 0, 0, 0.7), 2.0)
+	draw_line(c0 + Vector2(-12, 20), c0 + Vector2(-6, 40), Color(0, 0, 0, 0.7), 2.0)
+	draw_line(c0 + Vector2(-12, 20), c0 + Vector2(-26, 30), Color(0, 0, 0, 0.7), 1.5)
+	# wandering wisp
+	var wp := rect.position + Vector2(rect.size.x * (0.5 + 0.35 * sin(t * 0.9)), 50.0 + 10.0 * sin(t * 1.7))
+	DarkArt.glow(self, wp, 14.0, Color("8aff9a"), 0.6)
+	draw_circle(wp, 3.0, Color("d0ffd8"))
+
+func _draw_construction(rect: Rect2, key: String) -> void:
+	draw_rect(rect, Color(0.05, 0.03, 0.06, 0.55))
+	_scaffold(rect)
+	var prog := 0.0
+	var waiting := true
+	var idx := 0
+	for j in Game.jobs:
+		var jd: Dictionary = j
+		if String(jd["kind"]) in ["room", "upgrade"] and Game.key_of(int(jd["level"]), int(jd["slot"])) == key:
+			prog = 1.0 - float(jd["left"]) / maxf(0.01, float(jd["total"]))
+			waiting = idx >= Game.total_workers()
+			break
+		idx += 1
+	var bar := Rect2(rect.get_center() + Vector2(-60, 14), Vector2(120, 10))
+	draw_rect(bar, Color(0, 0, 0, 0.7))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * prog, bar.size.y)), Color("b070ff"))
+	draw_rect(bar, Color("d8c0ff"), false, 1.0)
+	var font := ThemeDB.fallback_font
+	var txt := "MENUNGGU PEKERJA" if waiting else "MEMBANGUN %d%%" % int(prog * 100.0)
+	draw_string(font, bar.position + Vector2(0, -6), txt, HORIZONTAL_ALIGNMENT_CENTER, bar.size.x, 12, Color("e8d8ff"))
+	if not waiting:
+		var bp := rect.position + Vector2(rect.size.x * (0.5 + 0.3 * sin(t * 1.3)), 40.0 + sin(t * 4.0) * 6.0)
+		DarkArt.builder(self, bp, 1.0, t)
+
+func _scaffold(rect: Rect2) -> void:
+	var col := Color("6a4a30")
+	var x := rect.position.x + 10.0
+	while x < rect.end.x:
+		draw_line(Vector2(x, rect.position.y + 4.0), Vector2(x, rect.end.y), col, 3.0)
+		x += 46.0
+	for y in [rect.position.y + 34.0, rect.position.y + 80.0]:
+		draw_line(Vector2(rect.position.x, y), Vector2(rect.end.x, y), col, 3.0)
+	var x2 := rect.position.x + 10.0
+	while x2 + 46.0 < rect.end.x:
+		draw_line(Vector2(x2, rect.position.y + 34.0), Vector2(x2 + 46.0, rect.position.y + 80.0), col.darkened(0.3), 2.0)
+		x2 += 46.0
+
+func _draw_pending_floors() -> void:
+	var idx := 0
+	for j in Game.jobs:
+		var jd: Dictionary = j
+		var kind := String(jd["kind"])
+		if kind == "floor" or kind == "crypt":
+			var level := int(jd["level"])
+			var lr := level_rect(level)
+			var prog := 1.0 - float(jd["left"]) / maxf(0.01, float(jd["total"]))
+			var waiting := idx >= Game.total_workers()
+			if kind == "floor":
+				var h := lr.size.y * maxf(0.08, prog)
+				var built := Rect2(lr.position.x, lr.end.y - h, lr.size.x, h)
+				_draw_bricks(built, Color("2a2430"))
+				_scaffold(lr)
+			else:
+				draw_rect(lr, Color("120a0c"))
+				var w := lr.size.x * maxf(0.05, prog)
+				_draw_bricks(Rect2(lr.position.x, lr.position.y, w, lr.size.y), Color("1c1416"))
+				draw_circle(Vector2(lr.position.x + w, lr.get_center().y), 26.0, Color("3a2a26"))
+			var font := ThemeDB.fallback_font
+			var txt := ("MENUNGGU PEKERJA" if waiting else "%s %d%%" % ["MEMBANGUN" if kind == "floor" else "MENGGALI", int(prog * 100.0)])
+			draw_rect(Rect2(lr.get_center() + Vector2(-90, -14), Vector2(180, 24)), Color(0, 0, 0, 0.6))
+			draw_string(font, lr.get_center() + Vector2(-90, 4), txt, HORIZONTAL_ALIGNMENT_CENTER, 180, 14, Color("e8d8ff"))
+			if not waiting:
+				DarkArt.builder(self, lr.position + Vector2(lr.size.x * (0.5 + 0.35 * sin(t * 1.1)), 30.0 + sin(t * 3.0) * 8.0), 1.1, t)
+				DarkArt.builder(self, lr.position + Vector2(lr.size.x * (0.5 - 0.3 * sin(t * 0.9 + 1.0)), 50.0 + sin(t * 2.6) * 8.0), 1.0, t + 2.0)
+		idx += 1
+
+func _roof_level() -> int:
+	var lvl := Game.top + 1
+	for j in Game.jobs:
+		if String(j["kind"]) == "floor":
+			lvl = maxi(lvl, int(j["level"]) + 1)
+	return lvl
+
+func _draw_roof() -> void:
+	var lvl := _roof_level()
+	var base_y := -float(lvl) * FLOOR_H
+	var x0 := SHAFT_X - 14.0
+	var x1 := ROOMS_X + SLOT_W * 3.0 + 14.0
+	var col := Color("1e1824")
+	var col2 := Color("2e2636")
+	# battlement
+	draw_rect(Rect2(x0, base_y - 14.0, x1 - x0, 14.0), col2)
+	var x := x0
+	while x < x1:
+		draw_rect(Rect2(x, base_y - 26.0, 16.0, 12.0), col2)
+		x += 30.0
+	# three gothic spires
+	var centers := [x0 + 70.0, (x0 + x1) * 0.5, x1 - 70.0]
+	var heights := [150.0, 240.0, 150.0]
+	for i in range(3):
+		var cx: float = centers[i]
+		var h: float = heights[i]
+		var w := 46.0 if i == 1 else 34.0
+		draw_rect(Rect2(cx - w * 0.5, base_y - 26.0 - h * 0.35, w, h * 0.35), col)
+		draw_colored_polygon(PackedVector2Array([Vector2(cx - w * 0.5 - 6.0, base_y - 26.0 - h * 0.35), Vector2(cx, base_y - 26.0 - h), Vector2(cx + w * 0.5 + 6.0, base_y - 26.0 - h * 0.35)]), col2)
+		var win := Vector2(cx, base_y - 26.0 - h * 0.2)
+		var f := 0.6 + 0.4 * sin(t * 1.5 + float(i))
+		draw_rect(Rect2(win + Vector2(-5, -8), Vector2(10, 16)), Color(1.0, 0.25, 0.3, 0.6 * f + 0.2))
+		draw_circle(win + Vector2(0, -8), 5.0, Color(1.0, 0.25, 0.3, 0.6 * f + 0.2))
+		# flag
+		var tip := Vector2(cx, base_y - 26.0 - h)
+		draw_line(tip, tip + Vector2(0, -24), DarkArt.IRON, 2.0)
+		var sway := sin(t * 2.0 + float(i)) * 4.0
+		draw_colored_polygon(PackedVector2Array([tip + Vector2(0, -24), tip + Vector2(22, -20 + sway), tip + Vector2(0, -14)]), Color("8a1020"))
+	var font := ThemeDB.fallback_font
+	draw_string(font, Vector2(x0, base_y - 300.0), "Ketuk langit untuk membangun lantai baru", HORIZONTAL_ALIGNMENT_CENTER, x1 - x0, 14, Color(1, 1, 1, 0.35 + 0.15 * sin(t * 2.0)))
+
+func _draw_lift() -> void:
+	var y_top := -float(Game.top + 1) * FLOOR_H
+	var y_bot := -float(Game.bottom) * FLOOR_H
+	var shaft := Rect2(SHAFT_X, y_top, SHAFT_W, y_bot - y_top)
+	draw_rect(shaft, Color("0e0a12"))
+	# bone rails
+	draw_line(Vector2(SHAFT_X + 6.0, y_top), Vector2(SHAFT_X + 6.0, y_bot), DarkArt.BONE.darkened(0.4), 2.0)
+	draw_line(Vector2(SHAFT_X + SHAFT_W - 6.0, y_top), Vector2(SHAFT_X + SHAFT_W - 6.0, y_bot), DarkArt.BONE.darkened(0.4), 2.0)
+	for level in range(Game.bottom, Game.top + 1):
+		var fy := -float(level) * FLOOR_H
+		draw_rect(Rect2(SHAFT_X, fy - 6.0, SHAFT_W, 6.0), Color("1c1820"))
+		var font := ThemeDB.fallback_font
+		draw_rect(Rect2(SHAFT_X + 9.0, fy - FLOOR_H + 4.0, SHAFT_W - 18.0, 18.0), Color("0e0a12"))
+		draw_string(font, Vector2(SHAFT_X, fy - FLOOR_H + 18.0), Game.floor_label(level), HORIZONTAL_ALIGNMENT_CENTER, SHAFT_W, 13, Color(0.85, 0.75, 0.9, 0.75))
+		if absi(level) > Game.lift_reach():
+			draw_string(font, Vector2(SHAFT_X, fy - FLOOR_H + 34.0), "jauh", HORIZONTAL_ALIGNMENT_CENTER, SHAFT_W, 11, Color("ff7070"))
+	# car movement: hops between pseudo-random floors, faster with lift level
+	var seg_len := 3.2 / (1.0 + 0.35 * float(Game.lift_level - 1))
+	var seg := int(floorf(t / seg_len))
+	var u := fmod(t, seg_len) / seg_len
+	var a := _lift_floor(seg)
+	var b := _lift_floor(seg + 1)
+	var move := clampf((u - 0.35) / 0.65, 0.0, 1.0)
+	move = move * move * (3.0 - 2.0 * move)
+	var lvl := lerpf(float(a), float(b), move)
+	var car_y := -lvl * FLOOR_H - 8.0
+	var car := Rect2(SHAFT_X + 8.0, car_y - 70.0, SHAFT_W - 16.0, 70.0)
+	draw_line(Vector2(SHAFT_X + SHAFT_W * 0.5, y_top), car.position + Vector2(car.size.x * 0.5, 0), DarkArt.IRON, 1.5)
+	draw_rect(car, Color("3a2e2a"))
+	draw_rect(car.grow(-4.0), Color("1a1012"))
+	draw_rect(car, DarkArt.BONE.darkened(0.2), false, 2.0)
+	DarkArt.glow(self, car.get_center(), 22.0, Color("ffb060"), 0.25)
+	DarkArt.resident(self, car.position + Vector2(car.size.x * 0.5, car.size.y - 4.0), 1.0, t, Color("4a3a5a"), 1.0, false)
+	for i in range(Game.lift_level):
+		_star(car.position + Vector2(8.0 + i * 8.0, -6.0), 3.0, Color("ffcc40"))
+
+func _lift_floor(seg: int) -> int:
+	var span := Game.top - Game.bottom + 1
+	var h := sin(float(seg) * 78.233) * 43758.5453
+	var r := h - floorf(h)
+	return Game.bottom + int(r * float(span))
+
+func _draw_tower_frame() -> void:
+	var y_top := -float(Game.top + 1) * FLOOR_H
+	var y_bot := -float(Game.bottom) * FLOOR_H
+	var x0 := SHAFT_X - WALL
+	var x1 := ROOMS_X + SLOT_W * 3.0
+	var col := Color("2e2636")
+	draw_rect(Rect2(x0, y_top, WALL, y_bot - y_top), col)
+	draw_rect(Rect2(x1, y_top, WALL, y_bot - y_top), col)
+	draw_rect(Rect2(SHAFT_X + SHAFT_W, y_top, ROOMS_X - SHAFT_X - SHAFT_W, y_bot - y_top), col)
+	# buttresses every few floors
+	for level in range(Game.bottom, Game.top + 1):
+		if level <= 0:
+			continue
+		var fy := -float(level) * FLOOR_H
+		draw_colored_polygon(PackedVector2Array([Vector2(x1 + WALL, fy), Vector2(x1 + WALL + 12.0, fy - 10.0), Vector2(x1 + WALL + 12.0, fy - FLOOR_H + 20.0), Vector2(x1 + WALL, fy - FLOOR_H + 10.0)]), Color("241e2a"))
+		draw_colored_polygon(PackedVector2Array([Vector2(x0, fy), Vector2(x0 - 12.0, fy - 10.0), Vector2(x0 - 12.0, fy - FLOOR_H + 20.0), Vector2(x0, fy - FLOOR_H + 10.0)]), Color("241e2a"))
+	# underground rock edge
+	draw_rect(Rect2(x0 - 4.0, 0.0, x1 + WALL - x0 + 8.0, 4.0), Color("3a2a26"))
+
+func _draw_fog(view: Rect2) -> void:
+	for f in _fog:
+		var v: Vector3 = f
+		var x := fmod(v.x + t * (6.0 + v.z * 0.05), 1000.0) - 140.0
+		var p := Vector2(x, v.y)
+		if p.y > view.position.y - 100.0 and p.y < view.end.y + 100.0:
+			draw_circle(p, v.z * 0.8, Color(0.6, 0.5, 0.65, 0.035))
+
+func _draw_bats(view: Rect2) -> void:
+	for i in range(5):
+		var speed := 40.0 + float(i) * 13.0
+		var x := fmod(t * speed + float(i) * 300.0, 1100.0) - 200.0
+		var y := view.position.y + 160.0 + float(i) * 60.0 + sin(t * 2.0 + float(i)) * 20.0
+		if y < -20.0:
+			DarkArt.bat(self, Vector2(x, y), 1.2, t + float(i))
+
+func _draw_selection() -> void:
+	if selected.x == 9999:
+		return
+	var k := Game.occupant(selected.x, selected.y)
+	var rect := slot_rect(selected.x, selected.y)
+	if k != "":
+		var r: Dictionary = Game.rooms[k]
+		rect = slot_rect(int(r["level"]), int(r["slot"]), Game.room_width(String(r["id"])))
+	var a := 0.6 + 0.4 * sin(t * 5.0)
+	draw_rect(rect.grow(-2.0), Color(0.85, 0.6, 1.0, a), false, 3.0)
+
+func clear_selection() -> void:
+	selected = Vector2i(9999, -1)

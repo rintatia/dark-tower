@@ -1,0 +1,16 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/tower_view.gd" id="1_tower"]
+[ext_resource type="Script" path="res://scripts/hud.gd" id="2_hud"]
+
+[node name="Main" type="Node"]
+
+[node name="TowerView" type="Node2D" parent="."]
+script = ExtResource("1_tower")
+
+[node name="Camera" type="Camera2D" parent="TowerView"]
+position = Vector2(360, -150)
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("2_hud")
+tower_path = NodePath("../TowerView")
