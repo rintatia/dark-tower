@@ -37,16 +37,23 @@ func _build() -> void:
 		var swell := 0.6 + 0.4 * sin(tt * TAU * 0.25)
 		return drone * swell * 0.08 + (randf() * 2.0 - 1.0) * 0.015)
 	amb.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	amb.loop_end = int(4.0 * RATE)
+	amb.loop_begin = 0
+	amb.loop_end = int(4.0 * RATE) - 2
 	_ambient.stream = amb
 	_ambient.volume_db = -8.0
 	if DisplayServer.get_name() != "headless":
 		_ambient.play()
 
+## Silent frames after every sound. Godot's mixer interpolates with the next
+## sample, so without padding it reads past the buffer end; strict Android
+## memory protection (e.g. Xiaomi 17T Pro) kills the app for that.
+const PAD_FRAMES := 64
+
 func _make(seconds: float, fn: Callable) -> AudioStreamWAV:
 	var n := int(seconds * RATE)
 	var data := PackedByteArray()
-	data.resize(n * 2)
+	data.resize((n + PAD_FRAMES) * 2)
+	data.fill(0)
 	for i in range(n):
 		var v := clampf(float(fn.call(float(i) / RATE)), -1.0, 1.0)
 		data.encode_s16(i * 2, int(v * 32000.0))
