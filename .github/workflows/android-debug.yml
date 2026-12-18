@@ -88,8 +88,13 @@ jobs:
           echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=darktower" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$PASS" >> "$GITHUB_ENV"
 
-      - name: Stamp version code
-        run: sed -i "0,/^version\/code=.*/s//version\/code=${GITHUB_RUN_NUMBER}/" export_presets.cfg
+      - name: Stamp version (0.3.<build number>)
+        run: |
+          VERSION="0.3.${GITHUB_RUN_NUMBER}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          sed -i "0,/^version\/code=.*/s//version\/code=${GITHUB_RUN_NUMBER}/" export_presets.cfg
+          sed -i "0,/^version\/name=.*/s//version\/name=\"${VERSION}\"/" export_presets.cfg
+          grep -m2 "^version/" export_presets.cfg
 
       - name: Export signed release APK
         run: |
@@ -107,27 +112,28 @@ jobs:
           if grep -q "application-debuggable" /tmp/badging.txt; then echo "APK is debuggable"; exit 1; fi
           "$BT/aapt" dump permissions build/DarkTower.apk | tee /tmp/perms.txt
           if grep -q "uses-permission" /tmp/perms.txt; then echo "APK requests permissions"; exit 1; fi
-          sha256sum build/DarkTower.apk | tee build/DarkTower.apk.sha256
+          grep -q "versionName='${VERSION}'" /tmp/badging.txt
+          cp build/DarkTower.apk "build/DarkTower-v${VERSION}.apk"
+          (cd build && sha256sum "DarkTower-v${VERSION}.apk" | tee "DarkTower-v${VERSION}.apk.sha256")
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Dark-Tower-Android-APK
+          name: DarkTower-v${{ env.VERSION }}
           path: |
-            build/DarkTower.apk
-            build/DarkTower.apk.sha256
+            build/DarkTower-v${{ env.VERSION }}.apk
+            build/DarkTower-v${{ env.VERSION }}.apk.sha256
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish APK to the "latest" release (direct download link)
+      - name: Publish release v${{ env.VERSION }} (versioned file + permanent latest link)
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/DarkTower.apk build/DarkTower-debug.apk
-          SHA=$(cut -d' ' -f1 build/DarkTower.apk.sha256)
+          SHA=$(cut -d' ' -f1 "build/DarkTower-v${VERSION}.apk.sha256")
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest build/DarkTower.apk build/DarkTower.apk.sha256 build/DarkTower-debug.apk \
-            --title "Dark Tower (latest)" \
-            --notes "Release-signed build ${GITHUB_SHA::7} (signing: ${SIGNING_MODE}). Not debuggable, requests no Android permissions, no ads, no network access. SHA-256: ${SHA}. Download: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/DarkTower.apk" \
+          gh release create "v${VERSION}" "build/DarkTower-v${VERSION}.apk" "build/DarkTower-v${VERSION}.apk.sha256" build/DarkTower.apk \
+            --title "Dark Tower v${VERSION}" \
+            --notes "Official release build v${VERSION} (commit ${GITHUB_SHA::7}, signing: ${SIGNING_MODE}). Release-signed, not debuggable, requests no Android permissions, no ads, no network access. SHA-256 of DarkTower-v${VERSION}.apk: ${SHA}. Always-latest link: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/DarkTower.apk" \
             --latest
