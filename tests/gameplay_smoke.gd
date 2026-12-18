@@ -244,7 +244,7 @@ func _initialize() -> void:
 				x_mg.tap(x_tp)
 				x_mg.drag(x_tp)
 			x_steps += 1
-		check(x_mg.over or x_gid == "coffin_stack" or x_gid == "flappy_bat", "%s ends (x_steps %d)" % [x_gid, x_steps])
+		check(x_mg.over or x_gid == "coffin_stack" or x_gid == "flappy_bat" or x_gid == "bone_serpent", "%s ends (x_steps %d)" % [x_gid, x_steps])
 		check(int(x_mg.score) >= 0, "%s score valid" % x_gid)
 	# pipe puzzles are always x_solvable (unrotate and check flow)
 	for x_sd in range(30):
@@ -292,6 +292,43 @@ func _initialize() -> void:
 	snap2["saved_unix"] = Time.get_unix_time_from_system()
 	check(g.deserialize(JSON.parse_string(JSON.stringify(snap2))), "save with arcade + realm loads")
 	check(g.realm == "void" and int(g.arcade_best.get("bat_swat", 0)) == 450, "arcade + realm survive saving")
+
+	# match 3 never starts with a ready match and resolves a swap
+	var x_sg = AG.make("soul_gems")
+	x_sg.start(5)
+	check(x_sg._find_matches().is_empty(), "soul gems start without matches")
+	var x_ss = AG.make("spirit_siege")
+	x_ss.start(5)
+	for x_k in range(1800):
+		x_ss.tick(1.0 / 30.0)
+		x_ss.drag(Vector2(360.0 + sin(float(x_k) * 0.05) * 250.0, 900.0))
+	check(x_ss.score > 0, "shooter scores hits")
+
+	check(AG.unlock_level("bat_swat") == 1 and AG.unlock_level("bone_serpent") > AG.unlock_level("pipe_connect"), "arcade games open with tower level")
+
+	# --- folk variety grows with tower level
+	check(Races.ALL.size() >= 130, "130+ folk (%d)" % Races.ALL.size())
+	check(Races.unlocked(1).size() >= 6, "some folk at level 1")
+	check(Races.unlocked(30).size() > Races.unlocked(10).size(), "more folk at higher levels")
+	check(Races.unlocked(80).size() == Races.ALL.size(), "all folk by level 80")
+	var x_rng := RandomNumberGenerator.new()
+	for x_i in range(200):
+		var x_v := Races.pick_visitor(x_rng, 3)
+		check(Races.unlock_level(x_v) <= 3, "visitor respects level")
+		var x_h := Races.pick_for_home("wraith_hall", x_rng, 3)
+		check(Races.unlock_level(x_h) <= 3, "tenant respects level")
+
+	# --- winter festival gift: once per season
+	Season.force = 1
+	g.xmas_year = 0
+	var x_gold0: float = g.gold
+	check(g.festival_gift(), "festival gift given")
+	check(g.gold > x_gold0, "festival gift pays gold")
+	check(not g.festival_gift(), "festival gift only once per season")
+	Season.force = 0
+	g.xmas_year = 0
+	check(not g.festival_gift(), "no gift outside the festival")
+	Season.force = -1
 
 	print("GAMEPLAY SMOKE: %s (%d checks, %d failures)" % ["PASS" if failures.is_empty() else "FAIL", checks, failures.size()])
 	quit(0 if failures.is_empty() else 1)

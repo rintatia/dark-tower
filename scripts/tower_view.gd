@@ -143,6 +143,8 @@ func _draw() -> void:
 	var view := Rect2(cam.position - vp * 0.5, vp)
 	_draw_sky(view)
 	_draw_ground(view)
+	if Season.festive():
+		_draw_festive_ground(view)
 	for level in range(Game.bottom, Game.top + 1):
 		var r := level_rect(level)
 		if r.end.y < view.position.y - 20.0 or r.position.y > view.end.y + 20.0:
@@ -155,6 +157,8 @@ func _draw() -> void:
 	_draw_agents(view)
 	_draw_fog(view)
 	_draw_bats(view)
+	if Season.festive():
+		_draw_snowfall(view)
 	_draw_selection()
 
 func _sky_colors() -> Array:
@@ -208,7 +212,64 @@ func _draw_sky(view: Rect2) -> void:
 			draw_circle(moon_p + Vector2(14, 12), 6.0, Color("cfc8f0"))
 			draw_circle(moon_p + Vector2(4, -20), 4.0, Color("d8d2f4"))
 			draw_circle(moon_p + Vector2(-18, 16), 3.0, Color("d8d2f4"))
+		_draw_aurora(view, day)
+		_draw_clouds(view, day, moon_p)
+		_draw_shooting_star(view)
 		_draw_world(view, day)
+
+## Northern lights: soft wavy ribbons of teal and violet in the night sky.
+func _draw_aurora(view: Rect2, day: float) -> void:
+	var a := (1.0 - day) * 0.9
+	if a < 0.05:
+		return
+	var o := _layer_origin(0.04)
+	var cols := [Color("40ffc0"), Color("60c0ff"), Color("b070ff")]
+	for band in range(3):
+		var base_y := view.position.y + 120.0 + float(band) * 46.0
+		var x := view.position.x - 20.0
+		while x < view.end.x + 20.0:
+			var wx := x - o.x
+			var y := base_y + sin(wx * 0.006 + t * 0.25 + float(band)) * 34.0 + sin(wx * 0.017 - t * 0.4) * 10.0
+			var hgt := 50.0 + 30.0 * sin(wx * 0.011 + t * 0.3 + float(band) * 2.0)
+			var c: Color = cols[band]
+			var pulse := 0.5 + 0.5 * sin(wx * 0.02 + t * 0.8 + float(band))
+			draw_rect(Rect2(x, y, 6.0, hgt), Color(c.r, c.g, c.b, 0.06 * a * (0.5 + pulse)))
+			draw_rect(Rect2(x, y + hgt * 0.65, 6.0, hgt * 0.35), Color(c.r, c.g, c.b, 0.07 * a * (0.5 + pulse)))
+			x += 6.0
+
+## Slow pixel clouds with moonlit tops.
+func _draw_clouds(view: Rect2, day: float, moon: Vector2) -> void:
+	var o := _layer_origin(0.1)
+	var body := Color("2a2a5a").lerp(Color("9a80b0"), day)
+	var rim := Color("6a6aa8").lerp(Color("f0d0e0"), day)
+	for i in range(7):
+		var span := view.size.x + 500.0
+		var cx := view.position.x - 250.0 + fmod(_h(i, 81.0) * span + t * (4.0 + _h(i, 82.0) * 5.0) - o.x * 0.2 + span * 10.0, span)
+		var cy := view.position.y + 260.0 + _h(i, 83.0) * 260.0
+		var w := 60.0 + _h(i, 84.0) * 90.0
+		var near_moon := clampf(1.0 - Vector2(cx, cy).distance_to(moon) / 300.0, 0.0, 1.0)
+		var bc := Color(body.r, body.g, body.b, 0.55)
+		for k in range(5):
+			var px := cx + (float(k) - 2.0) * w * 0.22
+			var r := w * (0.16 + 0.1 * (1.0 - absf(float(k) - 2.0) / 2.0))
+			draw_circle(Vector2(px, cy - r * 0.3), r, bc)
+		draw_rect(Rect2(cx - w * 0.5, cy - 4.0, w, 10.0), bc)
+		for k in range(5):
+			var px2 := cx + (float(k) - 2.0) * w * 0.22
+			var r2 := w * (0.16 + 0.1 * (1.0 - absf(float(k) - 2.0) / 2.0))
+			draw_arc(Vector2(px2, cy - r2 * 0.3), r2, PI * 1.1, PI * 1.9, 8, Color(rim.r, rim.g, rim.b, 0.35 + 0.4 * near_moon), 2.0)
+
+func _draw_shooting_star(view: Rect2) -> void:
+	var cyc := fmod(t, 9.0)
+	if cyc > 1.0:
+		return
+	var seed := floorf(t / 9.0)
+	var start := Vector2(view.position.x + 100.0 + _h(int(seed), 91.0) * 500.0, view.position.y + 60.0 + _h(int(seed), 92.0) * 150.0)
+	var p := start + Vector2(-260.0, 120.0) * cyc
+	var a := sin(cyc * PI)
+	draw_line(p, p + Vector2(50, -23), Color(1, 1, 1, 0.15 * a), 2.0)
+	draw_line(p, p + Vector2(22, -10), Color(0.9, 0.95, 1.0, 0.6 * a), 2.0)
+	draw_rect(Rect2(p - Vector2(1.5, 1.5), Vector2(3, 3)), Color(1, 1, 1, a))
 
 # ------------------------------------------------------------------ world
 ## Layered dark fantasy world behind the tower (parallax): far mountains with
@@ -328,6 +389,8 @@ func _layer_forest(view: Rect2, day: float, par: float, col: Color, rim: Color, 
 				var ky := ty - float(k) * hgt * 0.28
 				draw_colored_polygon(PackedVector2Array([Vector2(px - kw, ky), Vector2(px, ky - hgt * 0.45), Vector2(px + kw, ky)]), col)
 				draw_colored_polygon(PackedVector2Array([Vector2(px - kw, ky), Vector2(px, ky - hgt * 0.45), Vector2(px - kw * 0.45, ky)]), rim)
+				if Season.festive():
+					draw_colored_polygon(PackedVector2Array([Vector2(px - kw * 0.3, ky - hgt * 0.32), Vector2(px, ky - hgt * 0.45), Vector2(px + kw * 0.3, ky - hgt * 0.32)]), Color(0.9, 0.93, 1.0, 0.85 * near))
 		else:
 			# round canopy tree
 			draw_rect(Rect2(px - 3.0 * near, ty - hgt * 0.4, 6.0 * near, hgt * 0.4), col)
@@ -337,6 +400,8 @@ func _layer_forest(view: Rect2, day: float, par: float, col: Color, rim: Color, 
 				draw_circle(cp, r * (0.75 if k != 1 else 0.9), col)
 			draw_circle(Vector2(px - r * 0.5, ty - hgt * 0.7), r * 0.35, rim)
 			draw_circle(Vector2(px - r * 0.3, ty - hgt * 0.62), r * 0.5, col)
+			if Season.festive():
+				draw_arc(Vector2(px, ty - hgt * 0.55 - r * 0.35), r * 0.9, PI * 1.15, PI * 1.85, 8, Color(0.9, 0.93, 1.0, 0.8 * near), 3.0 * near)
 		if near >= 1.0 and i % 19 == 5:
 			# cottage with warm windows
 			var hp := Vector2(px + 26.0, base - 24.0)
@@ -387,7 +452,7 @@ func _layer_hills(view: Rect2, day: float) -> void:
 	for k in range(1, pts.size() - 1):
 		rim.append(pts[k])
 	if rim.size() > 1:
-		draw_polyline(rim, top_col, 3.0)
+		draw_polyline(rim, top_col if not Season.festive() else Color("d8e0f8"), 3.0)
 	for lp in lamps:
 		var l: Vector2 = lp
 		draw_line(l, l + Vector2(0, -24), Color("1a1830"), 2.0)
@@ -548,8 +613,7 @@ func _room_interior(rect: Rect2, wall: Color, accent: Color, seed: float) -> voi
 		draw_rect(Rect2(px, fy + 2.0, 1.0, 8.0), Color("3a2418"))
 		px += 24.0
 	# ceiling beam and hanging lanterns (one per ~2 slots)
-	draw_rect(Rect2(rect.position.x, rect.position.y + 5.0, rect.size.x, 6.0), Color("3a2a22"))
-	draw_rect(Rect2(rect.position.x, rect.position.y + 5.0, rect.size.x, 1.0), Color("6a4a36"))
+
 	var n := maxi(1, int(round(rect.size.x / (SLOT_W * 2.0))))
 	for k in range(n):
 		var lx := rect.position.x + rect.size.x * (float(k) + 0.5) / float(n)
@@ -679,9 +743,10 @@ func _draw_room(key: String) -> void:
 		var px := rect.position.x + float(arr[1]) * rect.size.x
 		var py_frac := float(arr[2])
 		var py := floor_p.y - (1.0 - py_frac) * (rect.size.y - 8.0)
-		var prop_scale := scale * (1.0 + 0.08 * float(int(r["lvl"]) - 1))
+		var prop_scale := scale * (1.0 + 0.06 * float(mini(int(r["lvl"]), 5) - 1))
 		DarkArt.prop(self, String(arr[0]), Vector2(px, py), prop_scale, t, accent, seed)
 		seed += 1.7
+	_room_facade(rect, accent, float(level * 13 + slot * 5))
 	if not Game.is_finished(r):
 		_draw_construction(rect, key)
 	else:
@@ -693,13 +758,73 @@ func _draw_room(key: String) -> void:
 	# label strip
 	var font := ThemeDB.fallback_font
 	_text(font, rect.position + Vector2(8, 18), String(d["name"]), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 40.0, 13, accent.lightened(0.35))
-	for i in range(int(r["lvl"])):
-		_star(rect.position + Vector2(rect.size.x - 12.0 - i * 10.0, 13.0), 4.0, Color("ffcc40"))
+	var lv := int(r["lvl"])
+	var star_c := Color("ffcc40") if lv <= 5 else (Color("7affd0") if lv <= 10 else Color("ff7ae0"))
+	for i in range(((lv - 1) % 5) + 1):
+		_star(rect.position + Vector2(rect.size.x - 12.0 - i * 10.0, 13.0), 4.0, star_c)
 	# condition bar
 	var bar := Rect2(rect.position + Vector2(6, rect.size.y - 6.0), Vector2((rect.size.x - 12.0), 3.0))
 	draw_rect(bar, Color(0, 0, 0, 0.6))
 	var cc := Color("60d070") if cond >= 70.0 else (Color("e0b040") if cond >= 40.0 else Color("e03030"))
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * cond / 100.0, bar.size.y)), cc)
+
+## Cottage-style front: timber posts, a little shingle awning, hanging
+## wisteria and flower pots, so each room reads like a cozy house.
+func _room_facade(rect: Rect2, accent: Color, seed: float) -> void:
+	var wood := Color("4a2e1c")
+	var wood_hi := Color("7a5236")
+	# timber posts
+	for x in [rect.position.x + 1.0, rect.end.x - 6.0]:
+		draw_rect(Rect2(x, rect.position.y + 5.0, 5.0, rect.size.y - 13.0), wood)
+		draw_rect(Rect2(x, rect.position.y + 5.0, 1.0, rect.size.y - 13.0), wood_hi)
+	# shingle awning under the ceiling
+	var roof := Color("4a2e7a").lerp(accent, 0.22)
+	var ay := rect.position.y + 5.0
+	draw_rect(Rect2(rect.position.x, ay, rect.size.x, 7.0), roof.darkened(0.35))
+	var sx := rect.position.x
+	var i := 0
+	while sx < rect.end.x:
+		var w := minf(10.0, rect.end.x - sx)
+		draw_rect(Rect2(sx, ay, w - 1.0, 6.0), roof if i % 2 == 0 else roof.lightened(0.08))
+		draw_rect(Rect2(sx, ay, w - 1.0, 1.0), roof.lightened(0.3))
+		draw_rect(Rect2(sx + 1.0, ay + 6.0, w - 3.0, 2.0), roof.darkened(0.2))
+		sx += 10.0
+		i += 1
+	if Season.festive():
+		draw_rect(Rect2(rect.position.x, ay - 2.0, rect.size.x, 3.0), Color("f4f8ff"))
+		var bx := rect.position.x + 6.0
+		var bi := int(seed)
+		while bx < rect.end.x - 4.0:
+			var on := sin(t * 3.0 + float(bi) * 1.7) > -0.3
+			var bc: Color = [Color("ff4050"), Color("50ff80"), Color("ffd040"), Color("50b0ff")][bi % 4]
+			var by := ay + 9.0 + sin(bx * 0.25) * 1.5
+			draw_rect(Rect2(bx, by, 3.0, 3.0), bc if on else bc.darkened(0.6))
+			if on:
+				DarkArt.glow(self, Vector2(bx + 1.5, by + 1.5), 5.0, bc, 0.35)
+			bx += 14.0
+			bi += 1
+	# wisteria strands
+	var n := maxi(1, int(rect.size.x / 70.0))
+	for k in range(n):
+		if _h(int(seed) + k, 71.0) < 0.35:
+			continue
+		var vx := rect.position.x + 10.0 + _h(int(seed) + k, 72.0) * (rect.size.x - 20.0)
+		var ln := 10.0 + _h(int(seed) + k, 73.0) * 16.0
+		var sw := sin(t * 1.4 + seed + float(k)) * 1.5
+		draw_line(Vector2(vx, ay + 7.0), Vector2(vx + sw, ay + 7.0 + ln), Color("2a4a3a"), 1.0)
+		var yy := 3.0
+		while yy < ln:
+			draw_rect(Rect2(vx + sw * yy / ln - 2.0, ay + 7.0 + yy, 4.0, 3.0), Color("b07af0") if int(yy) % 2 == 0 else Color("8a5ad8"))
+			yy += 4.0
+	# flower pot by a post
+	if _h(int(seed), 74.0) > 0.4:
+		var pp := Vector2(rect.end.x - 16.0, rect.end.y - 20.0)
+		draw_rect(Rect2(pp + Vector2(-4, -6), Vector2(8, 6)), Color("8a4a2a"))
+		draw_rect(Rect2(pp + Vector2(-4, -6), Vector2(8, 1)), Color("b06a3a"))
+		var fc: Color = [Color("ff7ab0"), Color("8ab0ff"), Color("f0f0ff"), Color("c08aff")][int(seed) % 4]
+		draw_rect(Rect2(pp + Vector2(-4, -11), Vector2(3, 3)), fc)
+		draw_rect(Rect2(pp + Vector2(1, -12), Vector2(3, 3)), fc.lightened(0.2))
+		draw_rect(Rect2(pp + Vector2(-1, -9), Vector2(2, 3)), Color("3a8a4a"))
 
 func _star(c: Vector2, r: float, col: Color) -> void:
 	var pts := PackedVector2Array()
@@ -727,7 +852,7 @@ func _draw_agents(view: Rect2) -> void:
 		if not view.grow(60.0).has_point(p):
 			continue
 		var walking := st in ["walk", "to_lift", "outside", "return"] or (st == "idle" and absf(float(a["x"]) - float(a["target_x"])) > 1.0)
-		Races.draw(self, String(a["race"]), p, 1.2, t, float(a["facing"]), walking, float(int(a["id"])))
+		Races.draw(self, String(a["race"]), p, 1.45, t, float(a["facing"]), walking, float(int(a["id"])))
 
 func _draw_haunt(rect: Rect2, cond: float) -> void:
 	var a := (40.0 - cond) / 40.0
@@ -856,6 +981,26 @@ func _draw_roof() -> void:
 		draw_line(tip, tip + Vector2(0, -24), DarkArt.IRON, 2.0)
 		var sway := sin(t * 2.0 + float(i)) * 4.0
 		draw_colored_polygon(PackedVector2Array([tip + Vector2(0, -24), tip + Vector2(22, -20 + sway), tip + Vector2(0, -14)]), Color("9a4ae0"))
+	if Season.festive():
+		draw_rect(Rect2(x0 - 2.0, base_y - 30.0, x1 - x0 + 4.0, 4.0), Color("f4f8ff"))
+		for i in range(3):
+			var scx: float = centers[i]
+			var sh: float = heights[i]
+			var sw := 46.0 if i == 1 else 34.0
+			var tip2 := Vector2(scx, base_y - 26.0 - sh)
+			draw_colored_polygon(PackedVector2Array([tip2, tip2 + Vector2(-(sw * 0.5 + 6.0) * 0.35, sh * 0.65 * 0.35), tip2 + Vector2((sw * 0.5 + 6.0) * 0.35, sh * 0.65 * 0.35)]), Color("f4f8ff"))
+		# string lights along the battlement
+		var lx := x0 + 6.0
+		var li := 0
+		while lx < x1:
+			var on := sin(t * 3.0 + float(li) * 1.3) > -0.3
+			var lc: Color = [Color("ff4050"), Color("50ff80"), Color("ffd040"), Color("50b0ff")][li % 4]
+			var ly := base_y - 8.0 + absf(sin(float(li) * 0.9)) * 3.0
+			draw_rect(Rect2(lx, ly, 3.0, 3.0), lc if on else lc.darkened(0.6))
+			if on:
+				DarkArt.glow(self, Vector2(lx + 1.5, ly + 1.5), 6.0, lc, 0.4)
+			lx += 12.0
+			li += 1
 	# wisteria hanging from the battlement
 	var vx := x0 + 20.0
 	var vi := 0
@@ -901,7 +1046,7 @@ func _draw_lift() -> void:
 		if a.is_empty():
 			continue
 		var px := car.position.x + 10.0 + float(i % 4) * 9.0
-		Races.draw(self, String(a["race"]), Vector2(px, car.end.y - 3.0), 0.95, t, 1.0, false, float(int(a["id"])))
+		Races.draw(self, String(a["race"]), Vector2(px, car.end.y - 3.0), 1.05, t, 1.0, false, float(int(a["id"])))
 		i += 1
 	# doors slide open while stopped
 	var open := clampf(float(lift["door"]) / 0.3, 0.0, 1.0) if float(lift["door"]) > 0.0 else 0.0
@@ -937,6 +1082,80 @@ func _draw_tower_frame() -> void:
 			DarkArt.glow(self, lp, 16.0, Color("ffb040"), 0.5 * DarkArt.flicker(t, float(level)))
 	# underground rock edge
 	draw_rect(Rect2(x0 - 4.0, 0.0, x1 + WALL - x0 + 8.0, 4.0), Color("3a2a26"))
+
+## Falling snow (screen-fixed field so it covers any zoom).
+func _draw_snowfall(view: Rect2) -> void:
+	var sc := view.size.x / 720.0
+	for i in range(90):
+		var sp := 20.0 + _h(i, 101.0) * 30.0
+		var x := fmod(_h(i, 102.0) * 760.0 + sin(t * 0.8 + float(i)) * 18.0 + t * 6.0, 760.0) - 20.0
+		var y := fmod(_h(i, 103.0) * 1400.0 + t * sp, 1400.0) - 60.0
+		var size := 1.5 + _h(i, 104.0) * 2.0
+		var wp := view.position + Vector2(x, y) * sc
+		draw_rect(Rect2(wp, Vector2(size, size) * sc), Color(1, 1, 1, 0.55 + 0.35 * _h(i, 105.0)))
+
+## Christmas decorations around the tower base and gate.
+func _draw_festive_ground(view: Rect2) -> void:
+	var gy := 0.0
+	if view.end.y < gy - 200.0:
+		return
+	# snow blanket over the grass
+	draw_rect(Rect2(view.position.x - 10.0, gy - 10.0, view.size.x + 20.0, 6.0), Color("e8f0ff"))
+	var x := floorf(view.position.x / 12.0) * 12.0
+	while x < view.end.x:
+		var hh := 2.0 + _h(int(x / 12.0), 111.0) * 4.0
+		draw_rect(Rect2(x, gy - 10.0 - hh, 12.0, hh), Color("f4f8ff"))
+		draw_rect(Rect2(x, gy - 10.0 - hh, 12.0, 1.0), Color.WHITE)
+		x += 12.0
+	draw_rect(Rect2(view.position.x - 10.0, gy - 4.0, view.size.x + 20.0, 2.0), Color("a8b8e0"))
+	# christmas tree beside the gate road
+	var tp := Vector2(GATE_X + 100.0, gy - 8.0)
+	draw_rect(Rect2(tp + Vector2(-5, -12), Vector2(10, 12)), Color("5a3a22"))
+	for k in range(4):
+		var w := 46.0 - float(k) * 10.0
+		var y0 := tp.y - 10.0 - float(k) * 26.0
+		var tri := PackedVector2Array([Vector2(tp.x - w, y0), Vector2(tp.x, y0 - 40.0), Vector2(tp.x + w, y0)])
+		draw_colored_polygon(tri, Color("1e5a3a"))
+		draw_colored_polygon(PackedVector2Array([Vector2(tp.x - w, y0), Vector2(tp.x, y0 - 40.0), Vector2(tp.x - w * 0.3, y0)]), Color("2a7a4a"))
+		draw_rect(Rect2(tp.x - w, y0 - 3.0, w * 2.0, 3.0), Color("f4f8ff"))
+		for b in range(5):
+			var bx := tp.x - w * 0.8 + float(b) * w * 0.4
+			var by := y0 - 6.0 - float(b % 2) * 6.0
+			var bc: Color = [Color("ff4050"), Color("ffd040"), Color("50b0ff"), Color("ff80d0"), Color("50ff90")][(b + k) % 5]
+			var on := sin(t * 4.0 + float(b * 3 + k)) > -0.4
+			draw_rect(Rect2(bx - 2.0, by - 2.0, 4.0, 4.0), bc if on else bc.darkened(0.5))
+			if on:
+				DarkArt.glow(self, Vector2(bx, by), 7.0, bc, 0.4)
+	var star_p := Vector2(tp.x, tp.y - 10.0 - 3.0 * 26.0 - 42.0)
+	DarkArt.glow(self, star_p, 24.0, Color("ffe060"), 0.5 + 0.2 * sin(t * 3.0))
+	_star(star_p, 8.0, Color("ffe060"))
+	# presents
+	var gifts := [[-30.0, Color("c02838"), Color("ffd040")], [24.0, Color("2a6ac0"), Color("f0f0ff")], [40.0, Color("3a9a4a"), Color("ff4050")]]
+	for g in gifts:
+		var gp := tp + Vector2(float(g[0]), -8.0)
+		draw_rect(Rect2(gp + Vector2(-8, -12), Vector2(16, 12)), g[1])
+		draw_rect(Rect2(gp + Vector2(-8, -12), Vector2(16, 2)), (g[1] as Color).lightened(0.25))
+		draw_rect(Rect2(gp + Vector2(-1.5, -12), Vector2(3, 12)), g[2])
+		draw_rect(Rect2(gp + Vector2(-5, -16), Vector2(4, 4)), g[2])
+		draw_rect(Rect2(gp + Vector2(1, -16), Vector2(4, 4)), g[2])
+	# wreath on the gate
+	var wc := Vector2(GATE_X - 35.0, -FLOOR_H * 0.0 - 8.0 - 118.0)
+	draw_arc(wc, 11.0, 0.0, TAU, 16, Color("1e6a3a"), 6.0)
+	for k in range(6):
+		var ang := float(k) / 6.0 * TAU
+		draw_rect(Rect2(wc + Vector2(cos(ang), sin(ang)) * 11.0 - Vector2(1.5, 1.5), Vector2(3, 3)), Color("ff4050"))
+	draw_rect(Rect2(wc + Vector2(-4, 8), Vector2(8, 5)), Color("d02030"))
+	# snowman by the fence
+	var sm := Vector2(-150.0, gy - 10.0)
+	draw_circle(sm + Vector2(0, -10), 11.0, Color("f4f8ff"))
+	draw_circle(sm + Vector2(0, -27), 8.0, Color("f4f8ff"))
+	draw_arc(sm + Vector2(0, -10), 11.0, PI * 0.2, PI * 0.8, 6, Color("a8b8e0"), 2.0)
+	draw_rect(Rect2(sm + Vector2(-2, -30), Vector2(2, 2)), Color("1a1a2a"))
+	draw_rect(Rect2(sm + Vector2(3, -30), Vector2(2, 2)), Color("1a1a2a"))
+	draw_colored_polygon(PackedVector2Array([sm + Vector2(1, -27), sm + Vector2(9, -26), sm + Vector2(1, -25)]), Color("ff8020"))
+	draw_rect(Rect2(sm + Vector2(-8, -36), Vector2(16, 3)), Color("1a1a2a"))
+	draw_rect(Rect2(sm + Vector2(-5, -45), Vector2(10, 9)), Color("1a1a2a"))
+	draw_rect(Rect2(sm + Vector2(-8, -21), Vector2(16, 3)), Color("c02838"))
 
 func _draw_fog(view: Rect2) -> void:
 	for f in _fog:

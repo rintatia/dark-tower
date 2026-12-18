@@ -67,6 +67,7 @@ var arcade_tokens: int = 5
 var arcade_timer: float = 0.0
 var arcade_best: Dictionary = {}
 var realm: String = "catacombs"
+var xmas_year: int = 0
 var tower_level: int = 1
 var xp: float = 0.0
 var inventory: Dictionary = {}
@@ -117,6 +118,21 @@ func _ready() -> void:
 	if not load_game():
 		new_game()
 	recompute()
+	festival_gift.call_deferred()
+
+## Winter Festival: one gift per season, from 1 Dec to 6 Jan (device date).
+func festival_gift() -> bool:
+	if not Season.festive() or xmas_year == Season.festival_year():
+		return false
+	xmas_year = Season.festival_year()
+	var g := roundf(2000.0 + 600.0 * float(tower_level))
+	gold += g
+	shards += 5
+	torches = maxi(torches, max_torches())
+	arcade_tokens = maxi(arcade_tokens, max_arcade_tokens())
+	toast.emit("Merry Christmas! The tower leaves you a gift: +%d gold, +5 Soul Shards, torches and tokens refilled" % int(g))
+	changed.emit()
+	return true
 
 func _load_data() -> void:
 	rooms_data.clear()
@@ -307,6 +323,23 @@ func floor_cost() -> int:
 func crypt_cost() -> int:
 	return int(round(600.0 * pow(1.45, float(-bottom))))
 
+# ---- caps that open up as the tower (player) levels up
+## Room upgrade cap: level 2 at first, +1 every 4 tower levels.
+func max_room_lvl() -> int:
+	return 2 + tower_level / 4
+
+## Bone Lift cap: +1 every 5 tower levels (hard cap 12).
+func max_lift_level() -> int:
+	return mini(12, 2 + tower_level / 5)
+
+## Gargoyle worker cap: +1 every 3 tower levels (hard cap 30).
+func max_workers() -> int:
+	return mini(30, 2 + tower_level / 3)
+
+## The next tower level that raises a cap ("" when none soon).
+static func _next_step(level: int, every: int) -> int:
+	return (level / every + 1) * every
+
 func worker_cost() -> int:
 	return int(round(1000.0 * pow(2.2, float(workers - 2))))
 
@@ -314,7 +347,8 @@ func lift_cost() -> int:
 	return int(round(2000.0 * pow(3.0, float(lift_level - 1))))
 
 func upgrade_cost(r: Dictionary) -> int:
-	return int(round(def_num(room_def(String(r["id"])), "cost") * 0.8 * float(int(r["lvl"]))))
+	var l := float(int(r["lvl"]))
+	return int(round(def_num(room_def(String(r["id"])), "cost") * 0.8 * l * (1.0 + 0.15 * (l - 1.0))))
 
 func repair_cost(r: Dictionary) -> int:
 	var d := room_def(String(r["id"]))
@@ -334,7 +368,8 @@ func crypt_time() -> float:
 const ARCADE_REGEN_SECONDS := 150.0
 ## Score that counts as a "good" run for each arcade game.
 const ARCADE_PAR := {"bat_swat": 300.0, "soul_catcher": 400.0, "rune_memory": 300.0,
-	"coffin_stack": 200.0, "flappy_bat": 15.0, "grave_whack": 300.0, "pipe_connect": 300.0}
+	"coffin_stack": 200.0, "flappy_bat": 15.0, "grave_whack": 300.0, "pipe_connect": 300.0,
+	"soul_gems": 700.0, "spirit_siege": 500.0, "bone_serpent": 120.0}
 
 func max_arcade_tokens() -> int:
 	return 5 + tower_level / 10
@@ -418,6 +453,23 @@ func add_xp(amount: float) -> void:
 		if tower_level % 4 == 0 and plots.size() < 8:
 			plots.append({"seed": "", "left": 0.0, "total": 0.0})
 		level_up.emit(tower_level, unlocked)
+		if tower_level % 4 == 0:
+			toast.emit("Rooms can now be upgraded to level %d" % max_room_lvl())
+		if tower_level % 5 == 0 and max_lift_level() > 2 and tower_level / 5 + 2 <= 12:
+			toast.emit("The Bone Lift can now reach level %d" % max_lift_level())
+		if tower_level % 3 == 0 and max_workers() <= 30:
+			toast.emit("Room for another gargoyle worker (%d max)" % max_workers())
+		for ag in ArcadeGames.unlocked_at(tower_level):
+			toast.emit("New arcade game unlocked: %s" % String(ag))
+		for rd in DungeonRun.REALMS:
+			if int(rd["unlock"]) == tower_level:
+				toast.emit("New dungeon realm opened: %s" % String(rd["name"]))
+		var folk := Races.unlocked_at(tower_level)
+		if not folk.is_empty():
+			var fn := PackedStringArray()
+			for fid in folk:
+				fn.append(String(Races.info(String(fid))["name"]))
+			toast.emit("New folk arrive at the tower: " + ", ".join(fn))
 
 # ---------------------------------------------------------------- placement
 func can_place(id: String, level: int, slot: int) -> String:
@@ -506,8 +558,8 @@ func dig_crypt() -> bool:
 	return true
 
 func hire_worker() -> bool:
-	if workers >= MAX_WORKERS:
-		toast.emit("Worker limit reached")
+	if workers >= max_workers():
+		toast.emit("Worker limit reached. Reach tower level %d for another gargoyle" % _next_step(tower_level, 3))
 		return false
 	var c := worker_cost()
 	if gold < c:
@@ -520,8 +572,8 @@ func hire_worker() -> bool:
 	return true
 
 func upgrade_lift() -> bool:
-	if lift_level >= 5:
-		toast.emit("Lift is maxed")
+	if lift_level >= max_lift_level():
+		toast.emit("Lift limit reached. Reach tower level %d to upgrade further" % _next_step(tower_level, 5) if lift_level < 12 else "Lift is maxed")
 		return false
 	var c := lift_cost()
 	if gold < c:
@@ -541,8 +593,8 @@ func upgrade_room(key: String) -> bool:
 	if not is_finished(r):
 		toast.emit("Still under construction")
 		return false
-	if int(r["lvl"]) >= 3:
-		toast.emit("Max level")
+	if int(r["lvl"]) >= max_room_lvl():
+		toast.emit("Room level limit reached. Reach tower level %d to upgrade further" % _next_step(tower_level, 4))
 		return false
 	var c := upgrade_cost(r)
 	if gold < c:
@@ -1374,7 +1426,7 @@ func serialize() -> Dictionary:
 		"time_of_day": time_of_day, "play_time": play_time,
 		"stats": stats, "shard_timer": shard_timer, "income_rate": income_rate,
 		"torches": torches, "torch_timer": torch_timer, "dungeon_best": dungeon_best,
-		"arcade_tokens": arcade_tokens, "arcade_timer": arcade_timer, "arcade_best": arcade_best, "realm": realm,
+		"xmas_year": xmas_year, "arcade_tokens": arcade_tokens, "arcade_timer": arcade_timer, "arcade_best": arcade_best, "realm": realm,
 		"tower_level": tower_level, "xp": xp, "inventory": inventory,
 		"custom_items": custom_items, "custom_rooms": custom_rooms, "codex": codex,
 		"relics": relics, "buffs": buffs, "plots": plots,
@@ -1408,6 +1460,7 @@ func deserialize(p: Dictionary) -> bool:
 	torch_timer = float(p.get("torch_timer", 0.0))
 	dungeon_best = int(p.get("dungeon_best", 0))
 	arcade_tokens = int(p.get("arcade_tokens", 5))
+	xmas_year = int(p.get("xmas_year", 0))
 	arcade_timer = float(p.get("arcade_timer", 0.0))
 	var ab = p.get("arcade_best", {})
 	arcade_best = ab if ab is Dictionary else {}

@@ -197,7 +197,9 @@ func _icon_rect(name: String, px: int = 2) -> TextureRect:
 
 func _stat_chip(icon_name: String, col: Color, size: int, px: int = 2) -> Label:
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 4)
+	h.add_theme_constant_override("separation", 3)
+	h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(_icon_rect(icon_name, px))
 	var l := _label("", size, col)
 	h.add_child(l)
@@ -232,7 +234,7 @@ func _build_ui() -> void:
 	top.add_theme_stylebox_override("panel", PixelUI.frame(Color("120e26"), Color("8a5ad8"), Color("7affd0"), 12))
 	root.add_child(top)
 	var tv := VBoxContainer.new()
-	tv.add_theme_constant_override("separation", 4)
+	tv.add_theme_constant_override("separation", 3)
 	top.add_child(tv)
 	var row1 := HBoxContainer.new()
 	row1.add_theme_constant_override("separation", 12)
@@ -318,18 +320,16 @@ func _build_ui() -> void:
 	bottom.offset_left = 6
 	bottom.offset_right = -6
 	bottom.offset_bottom = -6
-	bottom.offset_top = -168
+	bottom.offset_top = -100
 	bottom.add_theme_stylebox_override("panel", PixelUI.frame(Color("120e26"), Color("8a5ad8"), Color("d890ff"), 12))
 	root.add_child(bottom)
 	var grid := GridContainer.new()
-	grid.columns = 5
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 6)
+	grid.columns = 8
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
 	bottom.add_child(grid)
-	btn_floor = _nav("Floor+", "hammer", _confirm_floor)
-	btn_dig = _nav("Dig", "shovel", _confirm_dig)
+	# Floors and crypts are added with the floating + buttons on the tower.
 	var navs := [
-		btn_floor, btn_dig,
 		_nav("Rooms", "scroll", func() -> void: _open("rooms")),
 		_nav("Hunt", "sword", open_dungeon),
 		_nav("Farm", "sprout", func() -> void: _open("farm")),
@@ -349,8 +349,8 @@ func _build_ui() -> void:
 	toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	toast_lbl.offset_left = -330
 	toast_lbl.offset_right = 330
-	toast_lbl.offset_top = -215
-	toast_lbl.offset_bottom = -160
+	toast_lbl.offset_top = -160
+	toast_lbl.offset_bottom = -105
 	toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_lbl.modulate.a = 0.0
 	root.add_child(toast_lbl)
@@ -395,10 +395,10 @@ func _build_ui() -> void:
 	modal_scroll.add_child(modal_body)
 
 func _nav(text: String, icon_name: String, cb: Callable) -> Button:
-	var b := _button("", cb, 13)
-	PixelUI.center_content(b, text, PixelUI.icon_texture(icon_name, 3), 13, true)
+	var b := _button("", cb, 12)
+	PixelUI.center_content(b, text, PixelUI.icon_texture(icon_name, 3), 12, true)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size = Vector2(0, 66)
+	b.custom_minimum_size = Vector2(0, 68)
 	b.add_theme_constant_override("h_separation", 0)
 	for st in ["normal", "hover", "pressed", "disabled"]:
 		var sb: StyleBoxTexture = (root.theme.get_stylebox(st, "Button") as StyleBoxTexture).duplicate()
@@ -411,29 +411,30 @@ func _quest_card(i: int) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size = Vector2(0, 64)
-	b.add_theme_stylebox_override("normal", _box("221830", "463460", "120c18", 6))
-	b.add_theme_stylebox_override("hover", _box("2c2040", "5a4478", "160e1e", 6))
-	b.add_theme_stylebox_override("pressed", _box("160e1e", "160e1e", "2c2040", 6))
+	b.custom_minimum_size = Vector2(0, 50)
+	b.add_theme_stylebox_override("normal", _box("1e1a3c", "4a3e86", "0e0c1e", 6))
+	b.add_theme_stylebox_override("hover", _box("2a2450", "6a5ab0", "141030", 6))
+	b.add_theme_stylebox_override("pressed", _box("141030", "141030", "2a2450", 6))
 	var v := VBoxContainer.new()
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	v.offset_left = 7
 	v.offset_right = -7
-	v.offset_top = 5
-	v.offset_bottom = -5
-	v.add_theme_constant_override("separation", 1)
+	v.offset_top = 4
+	v.offset_bottom = -6
+	v.add_theme_constant_override("separation", 0)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var who := _label("", 12, C_DIM)
+	var who := _label("", 11, C_DIM)
 	who.clip_text = true
 	who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var what := _label("", 14, C_TEXT)
+	var what := _label("", 13, C_TEXT)
 	what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	what.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	what.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	what.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	what.max_lines_visible = 2
+	what.add_theme_constant_override("line_spacing", -3)
 	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(0, 6)
+	bar.custom_minimum_size = Vector2(0, 5)
 	bar.show_percentage = false
 	for c in [who, what, bar]:
 		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -492,8 +493,6 @@ func _refresh() -> void:
 		var bar: ProgressBar = card.get_meta("bar")
 		bar.max_value = float(q["target"])
 		bar.value = clampf(Game.quest_progress(q), 0.0, float(q["target"]))
-	PixelUI.set_button_text(btn_floor, "Floor %s" % _fmt(float(Game.floor_cost())))
-	PixelUI.set_button_text(btn_dig, "Dig %s" % _fmt(float(Game.crypt_cost())))
 	var ems := Game.active_emergencies()
 	btn_emergency.visible = ems.size() > 0 and dungeon == null and arcade == null
 	if ems.size() > 0:
@@ -941,11 +940,12 @@ func _render_room(key: String) -> void:
 				Sfx.play("coin")
 			_render_modal(), 15)
 		rep.disabled = cond >= 99.5
-		var upg := _green(_button("Upgrade\n%s" % ("MAX" if int(r["lvl"]) >= 3 else _fmt(float(Game.upgrade_cost(r)))), func() -> void:
+		var capped := int(r["lvl"]) >= Game.max_room_lvl()
+		var upg := _green(_button("Upgrade\n%s" % (("Lv %d" % Game._next_step(Game.tower_level, 4)) if capped else _fmt(float(Game.upgrade_cost(r)))), func() -> void:
 			if Game.upgrade_room(key):
 				Sfx.play("build")
 			_render_modal(), 15))
-		upg.disabled = int(r["lvl"]) >= 3
+		upg.disabled = capped
 		for b in [rep, upg]:
 			(b as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		modal_body.add_child(_row([rep, upg]))
@@ -989,12 +989,14 @@ func _render_menu() -> void:
 func _render_lift() -> void:
 	modal_title.text = "Bone Lift"
 	modal_body.add_child(_wrap("The lift carries tenants between floors. Floors beyond its reach make tenants unhappy (-4 each).", 15))
-	modal_body.add_child(_label("Lift level %d / 5   Reach +/-%d floors" % [Game.lift_level, Game.lift_reach()], 18))
+	modal_body.add_child(_label("Lift level %d / %d   Reach +/-%d floors" % [Game.lift_level, Game.max_lift_level(), Game.lift_reach()], 18))
+	if Game.lift_level >= Game.max_lift_level() and Game.lift_level < 12:
+		modal_body.add_child(_wrap("Reach tower level %d to upgrade the lift again." % Game._next_step(Game.tower_level, 5), 14, C_SHARD))
 	var b := _green(_button("Upgrade Lift (%s gold)" % _fmt(float(Game.lift_cost())), func() -> void:
 		if Game.upgrade_lift():
 			Sfx.play("done")
 		_render_modal(), 17, "lift"))
-	b.disabled = Game.lift_level >= 5
+	b.disabled = Game.lift_level >= Game.max_lift_level()
 	modal_body.add_child(b)
 
 func _render_workers() -> void:
@@ -1005,7 +1007,8 @@ func _render_workers() -> void:
 		if Game.hire_worker():
 			Sfx.play("done")
 		_render_modal(), 17, "gargoyle"))
-	hb.disabled = Game.workers >= Game.MAX_WORKERS
+	hb.disabled = Game.workers >= Game.max_workers()
+	modal_body.add_child(_wrap("Workers %d / %d. The tower allows one more gargoyle every 3 levels (next at level %d)." % [Game.workers, Game.max_workers(), Game._next_step(Game.tower_level, 3)], 14, C_SHARD))
 	modal_body.add_child(hb)
 	if Game.jobs.is_empty():
 		modal_body.add_child(_label("No projects. The gargoyles are napping on the roof.", 15, C_DIM))
@@ -1454,7 +1457,15 @@ func _render_collection() -> void:
 	for rid in Races.ids():
 		if Game.codex.has("race_" + String(rid)):
 			seen_races.append(String(Races.info(String(rid))["name"]))
-	modal_body.add_child(_label("Bestiary  %d / %d folk seen" % [seen_races.size(), Races.ALL.size()], 18, C_GOLD))
+	modal_body.add_child(_label("Bestiary  %d seen / %d living here / %d total" % [seen_races.size(), Races.unlocked(Game.tower_level).size(), Races.ALL.size()], 18, C_GOLD))
+	for lv in range(Game.tower_level + 1, Game.tower_level + 200):
+		var nxt := Races.unlocked_at(lv)
+		if not nxt.is_empty():
+			var nn := PackedStringArray()
+			for fid in nxt:
+				nn.append(String(Races.info(String(fid))["name"]))
+			modal_body.add_child(_wrap("Next folk at level %d: %s" % [lv, ", ".join(nn)], 14, C_SHARD))
+			break
 	modal_body.add_child(_wrap(", ".join(seen_races) if not seen_races.is_empty() else "Watch your tower. Every visitor and tenant is recorded here.", 14, C_TEXT))
 	modal_body.add_child(_label("Alchemical discoveries", 18, C_GOLD))
 	var found := 0

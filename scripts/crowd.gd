@@ -32,10 +32,10 @@ static func floor_y(level: int) -> float:
 	return -float(level) * FLOOR_H - 8.0
 
 func lift_capacity() -> int:
-	return 6 + 3 * Game.lift_level
+	return 6 + 3 * mini(Game.lift_level, 12)
 
 func lift_speed() -> float:
-	return 2.4 + 0.7 * float(Game.lift_level)
+	return 2.4 + 0.7 * float(mini(Game.lift_level, 8))
 
 # ------------------------------------------------------------------ update
 func update(dt: float) -> void:
@@ -82,7 +82,7 @@ func _spawn_resident(home: String, d: Dictionary) -> void:
 	var r: Dictionary = Game.rooms[home]
 	var span := _room_span(home)
 	var accent := Color(String(d.get("accent", "#888888")))
-	var race := Races.pick_for_home(String(d.get("base", d.get("id", ""))), rng)
+	var race := Races.pick_for_home(String(d.get("base", d.get("id", ""))), rng, Game.tower_level)
 	Game.codex["race_" + race] = true
 	agents.append({
 		"id": _next_id, "kind": "resident", "home": home, "race": race, "nocturnal": bool(d.get("nocturnal", false)),
@@ -102,7 +102,7 @@ func _spawn_visitors(dt: float) -> void:
 	if shops.is_empty():
 		return
 	var cols := [Color("4a3a5a"), Color("3a4a3a"), Color("5a3a2a"), Color("2a3a5a"), Color("5a2a3a")]
-	var race := Races.pick_visitor(rng)
+	var race := Races.pick_visitor(rng, Game.tower_level)
 	Game.codex["race_" + race] = true
 	var a := {
 		"id": _next_id, "kind": "visitor", "home": "", "nocturnal": false, "race": race,

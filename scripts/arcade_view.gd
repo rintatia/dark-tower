@@ -225,8 +225,13 @@ func _show_lobby() -> void:
 		best.add_theme_font_size_override("font_size", 15)
 		best.add_theme_color_override("font_color", Color("7affd0"))
 		col.add_child(best)
-		var play := _btn("Play", func() -> void: _start(id), "", true)
+		var locked := Game.tower_level < ArcadeGames.unlock_level(id)
+		var play := _btn("Lv %d" % ArcadeGames.unlock_level(id) if locked else "Play", func() -> void: _start(id), "", not locked)
+		play.disabled = locked
 		play.custom_minimum_size = Vector2(110, 70)
+		if locked:
+			card.modulate = Color(0.6, 0.55, 0.7)
+			best.text = "Unlocks at tower level %d" % ArcadeGames.unlock_level(id)
 		play.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(play)
 	PixelUI.touch_scroll(list)
@@ -239,6 +244,9 @@ func _show_lobby() -> void:
 	ui.add_child(back)
 
 func _start(id: String) -> void:
+	if Game.tower_level < ArcadeGames.unlock_level(id):
+		Game.toast.emit("Reach tower level %d to play %s" % [ArcadeGames.unlock_level(id), String(ArcadeGames.info(id)["name"])])
+		return
 	if not Game.use_arcade_token():
 		Sfx.play("error")
 		return

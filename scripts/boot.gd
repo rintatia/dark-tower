@@ -105,6 +105,13 @@ func _draw() -> void:
 	draw_string_outline(title_font, Vector2(0, ty), title, HORIZONTAL_ALIGNMENT_CENTER, w, 104, 8, Color("0c0810"))
 	draw_string(title_font, Vector2(0, ty), title, HORIZONTAL_ALIGNMENT_CENTER, w, 104, Color("ffd0d8"))
 	draw_string(font, Vector2(0, ty + 44), "a dark fantasy tower builder", HORIZONTAL_ALIGNMENT_CENTER, w, 24, Color("a898b8"))
+	if Season.festive():
+		draw_string_outline(font, Vector2(0, ty + 86), "Merry Christmas!  Winter Festival", HORIZONTAL_ALIGNMENT_CENTER, w, 28, 6, Color("0c0810"))
+		draw_string(font, Vector2(0, ty + 86), "Merry Christmas!  Winter Festival", HORIZONTAL_ALIGNMENT_CENTER, w, 28, Color("ff6070").lerp(Color("7affa0"), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.003)))
+		for i in range(60):
+			var sx := fmod(float(i) * 131.0 + sin(Time.get_ticks_msec() * 0.001 + float(i)) * 12.0, w)
+			var sy := fmod(float(i) * 97.0 + Time.get_ticks_msec() * 0.04 * (0.6 + float(i % 5) * 0.15), size.y)
+			draw_rect(Rect2(sx, sy, 3, 3), Color(1, 1, 1, 0.7))
 	# progress bar
 	var bar := Rect2(w * 0.15, h * 0.84, w * 0.7, 30)
 	draw_rect(bar.grow(6), Color("0c0810"))

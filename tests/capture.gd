@@ -7,6 +7,7 @@ var shots: Array = []
 
 func _ready() -> void:
 	Game.autosave_enabled = false
+	Season.force = 1
 	Game.new_game()
 	Game.gold = 1e9
 	Game.add_xp(60000.0)
@@ -77,6 +78,9 @@ func _ready() -> void:
 		["game_flappy_bat", -3.0 * 130.0, "game:flappy_bat"],
 		["game_grave_whack", -3.0 * 130.0, "game:grave_whack"],
 		["game_pipe_connect", -3.0 * 130.0, "game:pipe_connect"],
+		["game_soul_gems", -3.0 * 130.0, "game:soul_gems"],
+		["game_spirit_siege", -3.0 * 130.0, "game:spirit_siege"],
+		["game_bone_serpent", -3.0 * 130.0, "game:bone_serpent"],
 		["realm_inferno", -3.0 * 130.0, "realm:inferno"],
 		["realm_frost", -3.0 * 130.0, "realm:frost"],
 		["realm_void", -3.0 * 130.0, "realm:void"],
