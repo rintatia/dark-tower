@@ -63,6 +63,9 @@ const ICONS := {
 	"menu": [
 		"..........", "kkkkkkkkkk", "kwwwwwwwwk", "kkkkkkkkkk", "..........",
 		"kkkkkkkkkk", "kwwwwwwwwk", "kkkkkkkkkk", "kwwwwwwwwk", "kkkkkkkkkk"],
+	"arcade": [
+		"....kk....", "...kwrk...", "...krrk...", "....kk....", "....kk....",
+		"kkkkkkkkkk", "kPPPPPPyyk", "kPrPPPPyyk", "kPPPPPPPPk", "kkkkkkkkkk"],
 	"star": [
 		"....kk....", "...kyyk...", "kkkkyykkkk", "kyyyyyyyyk", ".kyyyyyyk.",
 		"..kyyyyk..", ".kyykkyyk.", ".kyk..kyk.", "kkk....kkk", ".........."],

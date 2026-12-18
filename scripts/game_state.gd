@@ -63,6 +63,10 @@ var shard_timer: float = 0.0
 var torches: int = 3
 var torch_timer: float = 0.0
 var dungeon_best: int = 0
+var arcade_tokens: int = 5
+var arcade_timer: float = 0.0
+var arcade_best: Dictionary = {}
+var realm: String = "catacombs"
 var tower_level: int = 1
 var xp: float = 0.0
 var inventory: Dictionary = {}
@@ -176,6 +180,10 @@ func new_game() -> void:
 	torches = 3
 	torch_timer = 0.0
 	dungeon_best = 0
+	arcade_tokens = 5
+	arcade_timer = 0.0
+	arcade_best = {}
+	realm = "catacombs"
 	tower_level = 1
 	xp = 0.0
 	ensure_endless(1)
@@ -321,6 +329,77 @@ func floor_time() -> float:
 
 func crypt_time() -> float:
 	return minf(90.0, 12.0 + 6.0 * float(-bottom))
+
+# ---------------------------------------------------------------- arcade
+const ARCADE_REGEN_SECONDS := 150.0
+## Score that counts as a "good" run for each arcade game.
+const ARCADE_PAR := {"bat_swat": 300.0, "soul_catcher": 400.0, "rune_memory": 300.0,
+	"coffin_stack": 200.0, "flappy_bat": 15.0, "grave_whack": 300.0, "pipe_connect": 300.0}
+
+func max_arcade_tokens() -> int:
+	return 5 + tower_level / 10
+
+func _regen_arcade(dt: float) -> void:
+	if arcade_tokens >= max_arcade_tokens():
+		arcade_timer = 0.0
+		return
+	arcade_timer += dt
+	while arcade_timer >= ARCADE_REGEN_SECONDS and arcade_tokens < max_arcade_tokens():
+		arcade_timer -= ARCADE_REGEN_SECONDS
+		arcade_tokens += 1
+
+func arcade_eta() -> float:
+	if arcade_tokens >= max_arcade_tokens():
+		return 0.0
+	return ARCADE_REGEN_SECONDS - arcade_timer
+
+func use_arcade_token() -> bool:
+	if arcade_tokens <= 0:
+		toast.emit("No arcade tokens left. A new one comes soon")
+		return false
+	arcade_tokens -= 1
+	changed.emit()
+	return true
+
+## Pays out an arcade run. Returns {gold, xp, shards, item, best}.
+func arcade_finish(game_id: String, score: int) -> Dictionary:
+	var par := float(ARCADE_PAR.get(game_id, 300.0))
+	var perf := clampf(float(maxi(score, 0)) / par, 0.0, 2.0)
+	var lvl := float(tower_level)
+	var out := {"gold": 0.0, "xp": 0.0, "shards": 0, "item": "", "best": false}
+	out["gold"] = roundf(perf * (120.0 + 70.0 * lvl))
+	out["xp"] = roundf(perf * DarkContent.xp_needed(tower_level) * 0.06)
+	if perf >= 1.6:
+		out["shards"] = 2
+	elif perf >= 1.0:
+		out["shards"] = 1
+	if perf >= 0.7 and _rng.randf() < 0.35 + 0.25 * perf:
+		var table := dungeon_loot_table(maxi(1, 1 + tower_level / 6))
+		if not table.is_empty():
+			var pick: Array = table[_rng.randi_range(0, table.size() - 1)]
+			out["item"] = String(pick[0])
+			add_item(String(pick[0]), 1, true)
+	if score > int(arcade_best.get(game_id, 0)):
+		out["best"] = int(arcade_best.get(game_id, 0)) > 0
+		arcade_best[game_id] = score
+	gold += float(out["gold"])
+	shards += int(out["shards"])
+	stat_add("earned", float(out["gold"]))
+	stat_add("arcade", 1.0)
+	add_xp(float(out["xp"]))
+	changed.emit()
+	return out
+
+# ---------------------------------------------------------------- realms
+func realm_unlocked(id: String) -> bool:
+	return tower_level >= int(DungeonRun.realm(id).get("unlock", 1))
+
+func unlocked_realms() -> Array:
+	var out: Array = []
+	for r in DungeonRun.REALMS:
+		if tower_level >= int(r["unlock"]):
+			out.append(String(r["id"]))
+	return out
 
 # ---------------------------------------------------------------- xp & level
 func add_xp(amount: float) -> void:
@@ -760,6 +839,7 @@ func step(dt: float) -> void:
 	_maybe_emergency(dt)
 	_shard_income(dt)
 	_regen_torches(dt)
+	_regen_arcade(dt)
 	_tick_farm(dt)
 	_tick_harvest(dt)
 	_tick_market(dt)
@@ -1294,6 +1374,7 @@ func serialize() -> Dictionary:
 		"time_of_day": time_of_day, "play_time": play_time,
 		"stats": stats, "shard_timer": shard_timer, "income_rate": income_rate,
 		"torches": torches, "torch_timer": torch_timer, "dungeon_best": dungeon_best,
+		"arcade_tokens": arcade_tokens, "arcade_timer": arcade_timer, "arcade_best": arcade_best, "realm": realm,
 		"tower_level": tower_level, "xp": xp, "inventory": inventory,
 		"custom_items": custom_items, "custom_rooms": custom_rooms, "codex": codex,
 		"relics": relics, "buffs": buffs, "plots": plots,
@@ -1326,6 +1407,13 @@ func deserialize(p: Dictionary) -> bool:
 	torches = int(p.get("torches", 3))
 	torch_timer = float(p.get("torch_timer", 0.0))
 	dungeon_best = int(p.get("dungeon_best", 0))
+	arcade_tokens = int(p.get("arcade_tokens", 5))
+	arcade_timer = float(p.get("arcade_timer", 0.0))
+	var ab = p.get("arcade_best", {})
+	arcade_best = ab if ab is Dictionary else {}
+	realm = String(p.get("realm", "catacombs"))
+	if not realm_unlocked(realm):
+		realm = "catacombs"
 	tower_level = int(p.get("tower_level", 1))
 	ensure_endless(tower_level)
 	xp = float(p.get("xp", 0.0))
@@ -1395,6 +1483,7 @@ func apply_offline(seconds: float, rate: float) -> void:
 	time_of_day = fmod(time_of_day + seconds / DAY_LENGTH, 1.0)
 	recompute()
 	_regen_torches(seconds)
+	_regen_arcade(seconds)
 	offline_report = {"seconds": seconds, "gold": earned, "jobs": done_before - jobs.size()}
 
 func save_game() -> bool:

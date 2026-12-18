@@ -20,7 +20,9 @@ A dark fantasy pixel-art tower builder for Android (Godot 4.7.2). Raise an endle
 - **Simulation:** rent, shops, customers, Mana and Blood utilities, neighbour synergies, happiness, curses (decay), emergencies, gargoyle workers, Bone Lift reach, day and night, offline income.
 - **Endless quests:** three requests at a time from the tower's tenants (Countess Morvane, Old Ilvar, Granny Grizelda...), each with its own dialogue.
 - **Farming:** a graveyard farm grows crops from seeds.
-- **Hunting:** catacomb dungeon runs with door choices, timing-strike combat, bosses and trophies.
+- **Hunting:** dungeon runs with door choices, timing-strike combat, bosses and trophies across 7 realms (Catacombs, Frozen Crypt, Infernal Pit, Drowned Abyss, Fungal Hollow, Astral Void, Blood Cathedral), each with its own monsters, look and rule.
+- **Arcade:** 7 pixel mini games (Bat Swat, Soul Catcher, Rune Memory, Coffin Stack, Flappy Bat, Grave Whack, Pipe Connect) paid with tokens that refill over time. Rewards: gold, EXP, Soul Shards and items.
+- **EXP bar:** always visible under the top bar with exact numbers.
 - **Collecting:** materials across 5 rarities (Common, Rare, Epic, Legendary, Mythic), a Collector's Book with set rewards, and a discovery codex.
 - **Alchemy:** combine any two items. The same pair always yields the same new thing: an elixir (timed buff), a relic (equippable passive), a reagent, or a building Blueprint.
 - **Trading:** the Black Market's stock rotates, and its "hot" demand changes the sell prices.
@@ -49,7 +51,8 @@ scripts/game_state.gd   simulation, economy, levels, farm, market, alchemy, ques
 scripts/content.gd      building tiers + unlock levels
 scripts/alchemy.gd      deterministic item fusion and blueprint buildings
 scripts/quest_gen.gd    NPCs and endless quest generator
-scripts/dungeon_*.gd    catacomb hunting logic and pixel renderer
+scripts/dungeon_*.gd    dungeon realms, hunting logic and pixel renderer
+scripts/arcade_*.gd     arcade mini games and their screen
 scripts/art.gd          procedural sprite library (40 props, characters, effects)
 scripts/pixel_ui.gd     pixel UI kit: bevel boxes and bitmap icons
 scripts/hud.gd          compact pixel HUD and all panels

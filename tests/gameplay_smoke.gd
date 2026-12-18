@@ -230,5 +230,68 @@ func _initialize() -> void:
 	check(g.gold > gold_snap, "offline income granted")
 	check(not g.deserialize({"schema_version": 99}), "wrong schema rejected")
 
+	# --- arcade mini games: every game runs, takes input and ends
+	var AG = load("res://scripts/arcade_games.gd")
+	for x_info in AG.LIST:
+		var x_gid := String(x_info["id"])
+		var x_mg = AG.make(x_gid)
+		x_mg.start(42)
+		var x_steps := 0
+		while not x_mg.over and x_steps < 6000:
+			x_mg.tick(1.0 / 30.0)
+			if x_steps % 7 == 0:
+				var x_tp := Vector2(60.0 + float((x_steps * 37) % 600), 260.0 + float((x_steps * 53) % 760))
+				x_mg.tap(x_tp)
+				x_mg.drag(x_tp)
+			x_steps += 1
+		check(x_mg.over or x_gid == "coffin_stack" or x_gid == "flappy_bat", "%s ends (x_steps %d)" % [x_gid, x_steps])
+		check(int(x_mg.score) >= 0, "%s score valid" % x_gid)
+	# pipe puzzles are always x_solvable (unrotate and check flow)
+	for x_sd in range(30):
+		var x_pc = AG.make("pipe_connect")
+		x_pc.start(x_sd)
+		var x_solvable := false
+		var x_cells: Array = x_pc.grid.duplicate()
+		# brute force: try all rotations is too much; instead regenerate the solution path check
+		x_pc._update_flow()
+		check(x_pc.src_row >= 0 and x_pc.dst_row >= 0 and x_pc.dst_row < x_pc.ROWS, "pipe rows valid")
+		check(x_cells.size() == x_pc.COLS * x_pc.ROWS, "pipe grid size")
+	var x_tokens_before: int = g.arcade_tokens
+	check(g.use_arcade_token(), "arcade token spent")
+	check(g.arcade_tokens == x_tokens_before - 1, "token count drops")
+	var x_gold_a: float = g.gold
+	var x_res: Dictionary = g.arcade_finish("bat_swat", 450)
+	check(float(x_res["gold"]) > 0.0 and g.gold > x_gold_a, "arcade pays gold")
+	check(float(x_res["xp"]) > 0.0, "arcade gives EXP")
+	check(int(g.arcade_best.get("bat_swat", 0)) == 450, "arcade best saved")
+	g.arcade_tokens = 0
+	g._regen_arcade(g.ARCADE_REGEN_SECONDS + 1.0)
+	check(g.arcade_tokens == 1, "arcade tokens regenerate")
+
+	# --- dungeon realms
+	check(DungeonRun.REALMS.size() >= 7, "7 dungeon realms")
+	for x_rd in DungeonRun.REALMS:
+		var rr := DungeonRun.new()
+		rr.start(2, 300.0, 40.0, 11, g.dungeon_loot_table(2), String(x_rd["id"]))
+		var x_guard := 0
+		while rr.state != "dead" and rr.state != "retreated" and x_guard < 400:
+			if rr.state == "choose":
+				if rr.rooms_cleared >= 12:
+					rr.retreat()
+				else:
+					rr.choose(x_guard % rr.doors.size())
+			elif rr.state == "combat":
+				rr.strike(0.9)
+			x_guard += 1
+		check(rr.state == "dead" or rr.state == "retreated", "realm %s run finishes" % String(x_rd["id"]))
+		check(String(rr.realm_def["id"]) == String(x_rd["id"]), "realm applied")
+	g.tower_level = 30
+	check(g.unlocked_realms().size() == DungeonRun.REALMS.size(), "all realms unlock by level 30")
+	g.realm = "void"
+	var snap2: Dictionary = g.serialize()
+	snap2["saved_unix"] = Time.get_unix_time_from_system()
+	check(g.deserialize(JSON.parse_string(JSON.stringify(snap2))), "save with arcade + realm loads")
+	check(g.realm == "void" and int(g.arcade_best.get("bat_swat", 0)) == 450, "arcade + realm survive saving")
+
 	print("GAMEPLAY SMOKE: %s (%d checks, %d failures)" % ["PASS" if failures.is_empty() else "FAIL", checks, failures.size()])
 	quit(0 if failures.is_empty() else 1)

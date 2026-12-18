@@ -9,6 +9,7 @@ const WorldOverlay := preload("res://scripts/world_overlay.gd")
 const PixelFrame := preload("res://scripts/pixel_frame.gd")
 const FarmPlot := preload("res://scripts/farm_plot.gd")
 const LevelUpView := preload("res://scripts/levelup_view.gd")
+const ArcadeView := preload("res://scripts/arcade_view.gd")
 
 const C_TEXT := Color("f0e6ff")
 const C_DIM := Color("a898b8")
@@ -29,6 +30,8 @@ var tower: Node2D
 var root: Control
 var overlay: Control
 var dungeon: Control = null
+var arcade: Control = null
+var xp_text: Label
 
 var lbl_level: Label
 var xp_bar: ProgressBar
@@ -95,7 +98,7 @@ func _process(delta: float) -> void:
 		_refresh_acc = 0.0
 		if modal.visible and _modal_kind in ["room", "workers", "report", "quests", "lift", "farm", "market"]:
 			_render_modal()
-	if not modal.visible and dungeon == null and _levelup == null and not _queue_popups.is_empty():
+	if not modal.visible and dungeon == null and arcade == null and _levelup == null and not _queue_popups.is_empty():
 		var p: Array = _queue_popups.pop_front()
 		if String(p[0]) == "levelup":
 			_show_levelup(p[1])
@@ -228,16 +231,43 @@ func _build_ui() -> void:
 	lbl_level = _label("", 24, C_GOLD)
 	lvl_row.add_child(lbl_level)
 	lvl_box.add_child(lvl_row)
-	xp_bar = ProgressBar.new()
-	xp_bar.custom_minimum_size = Vector2(84, 8)
-	xp_bar.show_percentage = false
-	lvl_box.add_child(xp_bar)
 	row1.add_child(lvl_box)
 	lbl_gold = _stat_chip("coin", C_GOLD, 24, 3)
 	lbl_shards = _stat_chip("shard", C_SHARD, 22, 3)
 	lbl_torch = _stat_chip("torch", Color("ffb060"), 22, 3)
 	for l in [lbl_gold, lbl_shards, lbl_torch]:
 		row1.add_child((l as Label).get_meta("chip"))
+	# --- EXP bar: full width, with the numbers written on it
+	var xp_holder := Control.new()
+	xp_holder.custom_minimum_size = Vector2(0, 26)
+	xp_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.add_child(xp_holder)
+	xp_bar = ProgressBar.new()
+	xp_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	xp_bar.show_percentage = false
+	xp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var xbg := StyleBoxFlat.new()
+	xbg.bg_color = Color("0a070e")
+	xbg.border_color = Color("5a4a7a")
+	xbg.set_border_width_all(2)
+	xp_bar.add_theme_stylebox_override("background", xbg)
+	var xfill := StyleBoxFlat.new()
+	xfill.bg_color = Color("9a5aff")
+	xfill.border_color = Color("d0a0ff")
+	xfill.border_width_top = 4
+	xfill.set_content_margin_all(0)
+	xp_bar.add_theme_stylebox_override("fill", xfill)
+	xp_holder.add_child(xp_bar)
+	xp_text = Label.new()
+	xp_text.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	xp_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	xp_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	xp_text.add_theme_font_size_override("font_size", 15)
+	xp_text.add_theme_color_override("font_color", Color("fff4ff"))
+	xp_text.add_theme_color_override("font_outline_color", Color("0a060e"))
+	xp_text.add_theme_constant_override("outline_size", 5)
+	xp_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	xp_holder.add_child(xp_text)
 	var row2 := HBoxContainer.new()
 	row2.add_theme_constant_override("separation", 12)
 	tv.add_child(row2)
@@ -259,10 +289,10 @@ func _build_ui() -> void:
 	# --- emergency alert
 	btn_emergency = _button("", _on_emergency_pressed, 17, "skull")
 	btn_emergency.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	btn_emergency.offset_top = 196
+	btn_emergency.offset_top = 228
 	btn_emergency.offset_left = 30
 	btn_emergency.offset_right = -30
-	btn_emergency.offset_bottom = 240
+	btn_emergency.offset_bottom = 272
 	btn_emergency.add_theme_stylebox_override("normal", _box("6a0a14", "c02838", "3a040a"))
 	btn_emergency.add_theme_stylebox_override("hover", _box("8a1020", "e04050", "4a060e"))
 	btn_emergency.visible = false
@@ -292,7 +322,7 @@ func _build_ui() -> void:
 		_nav("Brew", "cauldron", func() -> void: _open("cauldron")),
 		_nav("Bag", "bag", func() -> void: _open("bag")),
 		_nav("Market", "market", func() -> void: _open("market")),
-		_nav("Zoom", "zoom", func() -> void: tower.toggle_zoom()),
+		_nav("Arcade", "arcade", open_arcade),
 		_nav("Menu", "menu", func() -> void: _open("menu")),
 	]
 	for b in navs:
@@ -418,6 +448,8 @@ func _refresh() -> void:
 	lbl_level.text = str(Game.tower_level)
 	xp_bar.max_value = DarkContent.xp_needed(Game.tower_level)
 	xp_bar.value = Game.xp
+	var need := DarkContent.xp_needed(Game.tower_level)
+	xp_text.text = "LV %d   EXP %s / %s   (%d%%)" % [Game.tower_level, _fmt(Game.xp), _fmt(need), int(floorf(100.0 * Game.xp / maxf(need, 1.0)))]
 	lbl_gold.text = _fmt(Game.gold)
 	lbl_shards.text = str(Game.shards)
 	lbl_torch.text = "%d/%d" % [Game.torches, Game.max_torches()]
@@ -447,7 +479,7 @@ func _refresh() -> void:
 	PixelUI.set_button_text(btn_floor, "Floor %s" % _fmt(float(Game.floor_cost())))
 	PixelUI.set_button_text(btn_dig, "Dig %s" % _fmt(float(Game.crypt_cost())))
 	var ems := Game.active_emergencies()
-	btn_emergency.visible = ems.size() > 0 and dungeon == null
+	btn_emergency.visible = ems.size() > 0 and dungeon == null and arcade == null
 	if ems.size() > 0:
 		var r: Dictionary = Game.rooms[ems[0]]
 		PixelUI.set_button_text(btn_emergency, "%s on %s  %ds  (fix: %d gold)" % [String(Game.EMERGENCIES[String(r["em"])]), Game.floor_label(int(r["level"])), int(ceil(float(r["em_left"]))), Game.respond_cost(r)])
@@ -493,8 +525,19 @@ func _on_quest_completed(q: Dictionary) -> void:
 	_queue_popups.append(["quest_done", q])
 
 # ------------------------------------------------------------------ actions
+func open_arcade() -> void:
+	if arcade != null or dungeon != null:
+		return
+	_close()
+	arcade = ArcadeView.new()
+	root.add_child(arcade)
+	arcade.closed.connect(func() -> void:
+		arcade.queue_free()
+		arcade = null
+		_refresh())
+
 func open_dungeon() -> void:
-	if dungeon != null:
+	if dungeon != null or arcade != null:
 		return
 	_close()
 	dungeon = DungeonView.new()
@@ -904,6 +947,9 @@ func _render_menu() -> void:
 		["Gargoyle Workers", "gargoyle", func() -> void: _open("workers")],
 		["Bone Lift", "lift", func() -> void: _open("lift")],
 		["Quests", "scroll", func() -> void: _open("quests", 0)],
+		["Zoom In/Out", "zoom", func() -> void:
+			_close()
+			tower.toggle_zoom()],
 		["Sound: %s" % ("OFF" if Sfx.muted else "ON"), "menu", func() -> void:
 			Sfx.set_muted(not Sfx.muted)
 			_render_modal()],

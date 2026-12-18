@@ -69,6 +69,17 @@ func _ready() -> void:
 		["market", -3.0 * 130.0, "market"],
 		["quests", -3.0 * 130.0, "quests"],
 		["dungeon", -3.0 * 130.0, "dungeon"],
+		["arcade", -3.0 * 130.0, "arcade"],
+		["game_bat_swat", -3.0 * 130.0, "game:bat_swat"],
+		["game_soul_catcher", -3.0 * 130.0, "game:soul_catcher"],
+		["game_rune_memory", -3.0 * 130.0, "game:rune_memory"],
+		["game_coffin_stack", -3.0 * 130.0, "game:coffin_stack"],
+		["game_flappy_bat", -3.0 * 130.0, "game:flappy_bat"],
+		["game_grave_whack", -3.0 * 130.0, "game:grave_whack"],
+		["game_pipe_connect", -3.0 * 130.0, "game:pipe_connect"],
+		["realm_inferno", -3.0 * 130.0, "realm:inferno"],
+		["realm_frost", -3.0 * 130.0, "realm:frost"],
+		["realm_void", -3.0 * 130.0, "realm:void"],
 	]
 
 func _process(_d: float) -> void:
@@ -94,6 +105,10 @@ func _process(_d: float) -> void:
 		if hud.dungeon != null:
 			hud.dungeon.queue_free()
 			hud.dungeon = null
+		if hud.arcade != null:
+			hud.arcade.queue_free()
+			hud.arcade = null
+		Game.arcade_tokens = 5
 		var want := 0.42 / 2.0 if String(s[0]) == "zoomout" else 1.0 / 2.0
 		cam.zoom = Vector2(want, want)
 		cam.position.y = float(s[1])
@@ -111,9 +126,27 @@ func _process(_d: float) -> void:
 			"market": hud._open("market")
 			"quests": hud._open("quests", 0)
 			"dungeon": hud.open_dungeon()
+			"arcade": hud.open_arcade()
 			"levelup":
 				Game.ensure_endless(36)
 				hud._show_levelup({"level": 36, "unlocked": ["lv36_0", "lv36_1", "witch_loft_t3", "tavern_t4"]})
+	var kind := String(s[2])
+	if f == 2 and kind.begins_with("game:"):
+		hud.open_arcade()
+	if f == 4 and kind.begins_with("game:"):
+		hud.arcade._start(kind.substr(5))
+	if f > 4 and f < 40 and kind.begins_with("game:") and hud.arcade != null and hud.arcade.game != null:
+		var gm = hud.arcade.game
+		gm.tap(Vector2(120.0 + float((f * 97) % 480), 300.0 + float((f * 61) % 700)))
+		if kind == "game:flappy_bat" and f % 4 != 0:
+			pass
+	if f == 2 and kind.begins_with("realm:"):
+		Game.tower_level = 30
+		Game.realm = kind.substr(6)
+		hud.open_dungeon()
+	if f == 20 and kind.begins_with("realm:"):
+		hud.dungeon._enter()
+		hud.dungeon._on_door(0)
 	if f == 20 and String(s[2]) == "dungeon":
 		hud.dungeon._enter()
 		hud.dungeon._on_door(0)

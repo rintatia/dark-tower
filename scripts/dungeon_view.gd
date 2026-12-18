@@ -107,6 +107,7 @@ func _process(delta: float) -> void:
 	if mode == "lobby":
 		_update_lobby_info()
 	canvas.run = run
+	canvas.realm = run.realm_def if run != null else DungeonRun.realm(Game.realm)
 	canvas.t = t
 	canvas.mode = mode
 	canvas.marker = marker
@@ -156,31 +157,48 @@ func _show_lobby() -> void:
 	mode = "lobby"
 	run = null
 	_layout_doors()
-	msg.text = "Hunt in the catacombs for gold, Soul Shards, trophies and seeds. Bone Arenas & Smithies sharpen your blade; Chapels & Blood Baths toughen you."
+	var rd := DungeonRun.realm(Game.realm)
+	msg.text = "%s: %s\nTap Realm to switch dungeons (%d/%d unlocked)." % [String(rd["name"]), String(rd["rule"]), Game.unlocked_realms().size(), DungeonRun.REALMS.size()]
 	var minus := _btn("-", func() -> void: pick_depth = maxi(1, pick_depth - 1))
 	minus.custom_minimum_size = Vector2(72, 76)
 	minus.size_flags_horizontal = Control.SIZE_FILL
 	var plus := _btn("+", func() -> void: pick_depth = mini(Game.dungeon_max_depth(), pick_depth + 1))
 	plus.custom_minimum_size = Vector2(72, 76)
 	plus.size_flags_horizontal = Control.SIZE_FILL
-	var enter := _btn("Enter (1 torch)", _enter, "torch")
+	var enter := _btn("Enter", _enter, "torch")
 	enter.add_theme_stylebox_override("normal", PixelUI.box(Color("3a8a3a"), Color("7ad06a"), Color("1e4a1e")))
 	var back := _btn("Leave", func() -> void: closed.emit())
-	back.custom_minimum_size = Vector2(130, 76)
+	back.custom_minimum_size = Vector2(110, 76)
 	back.size_flags_horizontal = Control.SIZE_FILL
-	_set_actions([minus, enter, plus, back])
+	var realm_btn := _btn("Realm", _next_realm, "book")
+	realm_btn.custom_minimum_size = Vector2(150, 76)
+	realm_btn.size_flags_horizontal = Control.SIZE_FILL
+	_set_actions([minus, enter, plus, realm_btn, back])
+
+func _next_realm() -> void:
+	var list := Game.unlocked_realms()
+	var i := list.find(Game.realm)
+	Game.realm = String(list[(i + 1) % list.size()])
+	var nxt := ""
+	for r in DungeonRun.REALMS:
+		if not Game.realm_unlocked(String(r["id"])):
+			nxt = "\nNext realm: %s at level %d" % [String(r["name"]), int(r["unlock"])]
+			break
+	var rd := DungeonRun.realm(Game.realm)
+	msg.text = "%s: %s%s" % [String(rd["name"]), String(rd["rule"]), nxt]
+	Sfx.play("click")
 
 func _update_lobby_info() -> void:
 	var eta := Game.torch_eta()
 	var eta_txt := "" if eta <= 0.0 else "  (next in %d:%02d)" % [int(eta) / 60, int(eta) % 60]
-	info.text = "CATACOMB HUNT\nTorches %d/%d%s\nDepth %d / %d    HP %d    ATK %d" % [Game.torches, Game.max_torches(), eta_txt, pick_depth, Game.dungeon_max_depth(), int(Game.hero_max_hp()), int(Game.hero_attack())]
+	info.text = "%s HUNT\nTorches %d/%d%s\nDepth %d / %d    HP %d    ATK %d" % [String(DungeonRun.realm(Game.realm)["name"]).to_upper(), Game.torches, Game.max_torches(), eta_txt, pick_depth, Game.dungeon_max_depth(), int(Game.hero_max_hp()), int(Game.hero_attack())]
 
 func _enter() -> void:
 	if not Game.use_torch():
 		Sfx.play("error")
 		return
 	run = DungeonRun.new()
-	run.start(pick_depth, Game.hero_max_hp(), Game.hero_attack(), -1, Game.dungeon_loot_table(pick_depth))
+	run.start(pick_depth, Game.hero_max_hp(), Game.hero_attack(), -1, Game.dungeon_loot_table(pick_depth), Game.realm)
 	mode = "run"
 	Sfx.play("build")
 	_refresh_run()

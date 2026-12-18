@@ -15,6 +15,7 @@ var hero_lunge: float = 0.0
 var monster_hit: float = 0.0
 ## Text is drawn crisp at full resolution by DungeonView, not in the pixel view.
 var texts: Array = []
+var realm: Dictionary = DungeonRun.REALMS[0]
 
 func _process(_d: float) -> void:
 	queue_redraw()
@@ -57,19 +58,27 @@ func _draw() -> void:
 
 func _draw_corridor() -> void:
 	var r := SCENE
-	var stone := Color("1a1418")
+	var stone := Color(String(realm["stone"]))
+	var wall := Color(String(realm["wall"]))
+	var flr := Color(String(realm["floor"]))
+	var light := Color(String(realm["light"]))
 	draw_rect(r, stone)
 	var vanish := Vector2(360, 430)
 	# perspective walls
-	draw_colored_polygon(PackedVector2Array([r.position, vanish + Vector2(-140, -150), vanish + Vector2(-140, 250), Vector2(r.position.x, r.end.y)]), Color("120d12"))
-	draw_colored_polygon(PackedVector2Array([Vector2(r.end.x, r.position.y), vanish + Vector2(140, -150), vanish + Vector2(140, 250), r.end]), Color("120d12"))
-	draw_colored_polygon(PackedVector2Array([Vector2(r.position.x, r.end.y), vanish + Vector2(-140, 250), vanish + Vector2(140, 250), r.end]), Color("0e0a0c"))
+	draw_colored_polygon(PackedVector2Array([r.position, vanish + Vector2(-140, -150), vanish + Vector2(-140, 250), Vector2(r.position.x, r.end.y)]), wall)
+	draw_colored_polygon(PackedVector2Array([Vector2(r.end.x, r.position.y), vanish + Vector2(140, -150), vanish + Vector2(140, 250), r.end]), wall)
+	draw_colored_polygon(PackedVector2Array([Vector2(r.position.x, r.end.y), vanish + Vector2(-140, 250), vanish + Vector2(140, 250), r.end]), flr)
 	for i in range(8):
 		var y := r.position.y + float(i) * 80.0
 		draw_line(Vector2(0, y), vanish + Vector2(-140, -150 + float(i) * 50.0), Color(0, 0, 0, 0.4), 1.0)
 		draw_line(Vector2(720, y), vanish + Vector2(140, -150 + float(i) * 50.0), Color(0, 0, 0, 0.4), 1.0)
-	DarkArt.prop(self, "torch", Vector2(60, 420), 2.2, t, Color.ORANGE, 1.0)
-	DarkArt.prop(self, "torch", Vector2(660, 420), 2.2, t, Color.ORANGE, 2.0)
+	DarkArt.prop(self, "torch", Vector2(60, 420), 2.2, t, light, 1.0)
+	DarkArt.prop(self, "torch", Vector2(660, 420), 2.2, t, light, 2.0)
+	DarkArt.glow(self, Vector2(60, 400), 70.0, light, 0.25)
+	DarkArt.glow(self, Vector2(660, 400), 70.0, light, 0.25)
+	if String(realm["id"]) != "catacombs":
+		DarkArt.prop(self, String(realm["prop"]), Vector2(250, 775), 1.8, t, light, 3.0)
+		DarkArt.prop(self, String(realm["prop"]), Vector2(480, 775), 1.8, t, light, 4.0)
 	DarkArt.prop(self, "chains", Vector2(140, 210), 1.5, t, Color.WHITE, 0.0)
 	DarkArt.prop(self, "chains", Vector2(580, 210), 1.5, t, Color.WHITE, 0.0)
 	DarkArt.prop(self, "bones", Vector2(110, 770), 1.6, t, Color.WHITE, 0.0)
@@ -77,7 +86,10 @@ func _draw_corridor() -> void:
 	# drifting dust
 	for i in range(14):
 		var ph := fmod(t * 0.05 + float(i) * 0.071, 1.0)
-		draw_circle(Vector2(fmod(float(i) * 97.0 + t * 8.0, 720.0), r.end.y - ph * r.size.y), 1.5, Color(1, 0.9, 0.7, 0.25 * (1.0 - ph)))
+		draw_circle(Vector2(fmod(float(i) * 97.0 + t * 8.0, 720.0), r.end.y - ph * r.size.y), 1.5, Color(light.r, light.g, light.b, 0.3 * (1.0 - ph)))
+	if String(realm["id"]) != "catacombs":
+		var tint := Color(String(realm["tint"]))
+		draw_rect(r, Color(tint.r, tint.g, tint.b, 0.08))
 
 func _draw_lobby_art() -> void:
 	var gate := Vector2(360, 760)
