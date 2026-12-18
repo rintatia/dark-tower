@@ -26,6 +26,10 @@ A dark fantasy pixel-art tower builder for Android (Godot 4.7.2). Raise an endle
 - **Trading:** the Black Market's stock rotates, and its "hot" demand changes the sell prices.
 - **Pixel art everywhere:** the world, room previews, farm and dungeon render at 1/3 resolution and are scaled up with no smoothing. The UI uses bevelled pixel frames, bitmap icons; text uses the readable Nunito ExtraBold so it stays legible on phones.
 
+## Download
+
+**APK (latest build):** https://github.com/rintatia/dark-tower/releases/latest/download/DarkTower-debug.apk
+
 ## Build the APK (GitHub Actions, free)
 
 1. Open **Actions**, then *Dark Tower Android debug APK* (it runs automatically on push, or use **Run workflow**).
