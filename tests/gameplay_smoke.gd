@@ -127,6 +127,47 @@ func _initialize() -> void:
 	# quests advance
 	check(g.quest_index >= 1, "early quests should complete during play, index=%d" % g.quest_index)
 
+
+	# dungeon mini game: resources come from inside the tower
+	var torches_before: int = g.torches
+	check(g.use_torch(), "should spend a torch")
+	check(g.torches == torches_before - 1, "torch consumed")
+	var dr := DungeonRun.new()
+	dr.start(1, g.hero_max_hp(), g.hero_attack(), 11)
+	check(dr.doors.size() == 3 and dr.state == "choose", "dungeon starts with 3 doors")
+	var guard := 0
+	while dr.state != "dead" and dr.bosses_slain == 0 and guard < 200:
+		guard += 1
+		if dr.state == "choose":
+			dr.choose(0)
+		elif dr.state == "combat":
+			dr.strike(0.9)
+	check(dr.bosses_slain == 1 or dr.state == "dead", "run should reach a boss or end")
+	if dr.state != "dead":
+		check(dr.depth == 2, "slaying the boss opens depth 2")
+		check(dr.shards >= 3, "boss drops soul shards")
+		dr.retreat()
+		check(dr.state == "retreated", "retreat from door choice")
+		var gold_pre: float = g.gold
+		var sh_pre: int = g.shards
+		g.bank_dungeon(dr)
+		check(g.gold > gold_pre and g.shards > sh_pre, "dungeon loot banked into tower")
+		check(int(g.stats["bosses"]) == 1, "boss stat recorded")
+	var dr2 := DungeonRun.new()
+	dr2.start(3, 30.0, 5.0, 3)
+	var guard2 := 0
+	while dr2.state != "dead" and guard2 < 400:
+		guard2 += 1
+		if dr2.state == "choose":
+			dr2.choose(0)
+		elif dr2.state == "combat":
+			dr2.strike(0.0)
+	check(dr2.state == "dead" and dr2.shards == 0, "a weak hero dies and loses shards")
+	g.torches = 0
+	g.torch_timer = 0.0
+	run_steps(g, g.TORCH_REGEN_SECONDS + 1.0)
+	check(g.torches >= 1, "torches regenerate over time")
+
 	# save round-trip + offline income
 	var snap: Dictionary = g.serialize()
 	var text := JSON.stringify(snap)

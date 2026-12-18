@@ -47,6 +47,11 @@ var time_of_day: float = 0.35
 var play_time: float = 0.0
 var stats: Dictionary = {"repairs": 0, "responds": 0, "built": 0, "earned": 0.0}
 var shard_timer: float = 0.0
+var torches: int = 3
+var torch_timer: float = 0.0
+var dungeon_best: int = 0
+
+const TORCH_REGEN_SECONDS := 600.0
 
 # --- derived (recomputed every step) ---
 var mana_supply: float = 0.0
@@ -107,6 +112,9 @@ func new_game() -> void:
 	time_of_day = 0.35
 	play_time = 0.0
 	stats = {"repairs": 0, "responds": 0, "built": 0, "earned": 0.0}
+	torches = 3
+	torch_timer = 0.0
+	dungeon_best = 0
 	# Starter crypt: one mana well and one blood cistern, already finished.
 	_put_room("mana_well", -1, 0, false)
 	_put_room("blood_cistern", -1, 1, false)
@@ -584,6 +592,7 @@ func step(dt: float) -> void:
 	stats["earned"] = float(stats.get("earned", 0.0)) + earned
 	_maybe_emergency(dt)
 	_shard_income(dt)
+	_regen_torches(dt)
 	_check_quest()
 
 func _shard_income(dt: float) -> void:
@@ -684,18 +693,68 @@ func active_emergencies() -> Array[String]:
 			out.append(String(k))
 	return out
 
+# ---------------------------------------------------------------- dungeon
+## All non-construction resources come from inside the tower: rents, shops,
+## quests, emergencies and the catacomb dungeon below. There are no ads or
+## purchases anywhere in the game.
+func max_torches() -> int:
+	return 3 + count_rooms("catacomb_gate", true) * 2 + count_rooms("chapel_ash", true)
+
+func hero_max_hp() -> float:
+	return 100.0 + 20.0 * float(count_rooms("chapel_ash", true)) + 15.0 * float(count_rooms("blood_bath", true)) + 10.0 * float(count_rooms("shadow_garden", true))
+
+func hero_attack() -> float:
+	return 12.0 + 4.0 * float(count_rooms("fighting_pit", true)) + 3.0 * float(count_rooms("cursed_smithy", true)) + 2.0 * float(count_rooms("alchemy_lab", true))
+
+func dungeon_max_depth() -> int:
+	return maxi(1, -bottom)
+
+func use_torch() -> bool:
+	if torches <= 0:
+		toast.emit("Obor habis — tunggu obor menyala kembali")
+		return false
+	torches -= 1
+	changed.emit()
+	return true
+
+func _regen_torches(dt: float) -> void:
+	if torches >= max_torches():
+		torch_timer = 0.0
+		return
+	torch_timer += dt
+	while torch_timer >= TORCH_REGEN_SECONDS and torches < max_torches():
+		torch_timer -= TORCH_REGEN_SECONDS
+		torches += 1
+
+func torch_eta() -> float:
+	if torches >= max_torches():
+		return 0.0
+	return TORCH_REGEN_SECONDS - torch_timer
+
+func bank_dungeon(run: DungeonRun) -> void:
+	gold += run.gold
+	shards += run.shards
+	stats["earned"] = float(stats.get("earned", 0.0)) + run.gold
+	stats["dungeon_rooms"] = int(stats.get("dungeon_rooms", 0)) + run.rooms_cleared
+	stats["bosses"] = int(stats.get("bosses", 0)) + run.bosses_slain
+	dungeon_best = maxi(dungeon_best, run.depth)
+	recompute()
+	changed.emit()
+
 # ---------------------------------------------------------------- quests
 const QUESTS := [
 	{"text": "Bangun hingga lantai L2", "type": "top", "target": 2, "gold": 500, "shards": 0},
 	{"text": "Tampung 8 penghuni", "type": "residents", "target": 8, "gold": 800, "shards": 1},
 	{"text": "Bangun Kedai Jiwa Tersesat", "type": "room", "id": "tavern", "target": 1, "gold": 1000, "shards": 0},
 	{"text": "Gali hingga kedalaman B2", "type": "depth", "target": 2, "gold": 1500, "shards": 2},
+	{"text": "Jelajahi 5 ruangan Dungeon Katakomba", "type": "dungeon_rooms", "target": 5, "gold": 1500, "shards": 2},
 	{"text": "Capai pendapatan 20 emas/detik", "type": "income", "target": 20, "gold": 2000, "shards": 0},
 	{"text": "Miliki 3 pekerja gargoyle", "type": "workers", "target": 3, "gold": 2000, "shards": 1},
 	{"text": "Sucikan 1 ruangan dari kutukan", "type": "repairs", "target": 1, "gold": 1000, "shards": 1},
 	{"text": "Tangani 3 keadaan darurat", "type": "responds", "target": 3, "gold": 3000, "shards": 2},
 	{"text": "Bangun hingga lantai L6", "type": "top", "target": 6, "gold": 5000, "shards": 0},
 	{"text": "Naikkan Lift Tulang ke level 2", "type": "lift", "target": 2, "gold": 6000, "shards": 1},
+	{"text": "Kalahkan bos Penjaga Katakomba", "type": "bosses", "target": 1, "gold": 8000, "shards": 3},
 	{"text": "Bangun landmark Aula Relik Kuno", "type": "room", "id": "hall_relics", "target": 1, "gold": 10000, "shards": 5},
 	{"text": "Tampung 40 penghuni", "type": "residents", "target": 40, "gold": 15000, "shards": 2},
 	{"text": "Bangun hingga lantai L10", "type": "top", "target": 10, "gold": 25000, "shards": 5},
@@ -723,6 +782,8 @@ func quest_progress(q: Dictionary) -> float:
 		"lift": return float(lift_level)
 		"rating": return float(rating)
 		"room": return float(count_rooms(String(q["id"]), true))
+		"dungeon_rooms": return float(int(stats.get("dungeon_rooms", 0)))
+		"bosses": return float(int(stats.get("bosses", 0)))
 	return 0.0
 
 func _check_quest() -> void:
@@ -742,6 +803,7 @@ func serialize() -> Dictionary:
 		"rooms": rooms, "jobs": jobs, "workers": workers, "lift_level": lift_level,
 		"quest_index": quest_index, "time_of_day": time_of_day, "play_time": play_time,
 		"stats": stats, "shard_timer": shard_timer, "income_rate": income_rate,
+		"torches": torches, "torch_timer": torch_timer, "dungeon_best": dungeon_best,
 	}
 
 func deserialize(p: Dictionary) -> bool:
@@ -759,6 +821,9 @@ func deserialize(p: Dictionary) -> bool:
 	time_of_day = float(p.get("time_of_day", 0.35))
 	play_time = float(p.get("play_time", 0.0))
 	shard_timer = float(p.get("shard_timer", 0.0))
+	torches = int(p.get("torches", 3))
+	torch_timer = float(p.get("torch_timer", 0.0))
+	dungeon_best = int(p.get("dungeon_best", 0))
 	var st: Variant = p.get("stats", {})
 	stats = st if st is Dictionary else {}
 	rooms = {}
@@ -801,6 +866,7 @@ func apply_offline(seconds: float, rate: float) -> void:
 			r["cond"] = maxf(0.0, float(r["cond"]) - DECAY_PER_SEC * seconds * 0.5 * (1.0 - ward))
 	time_of_day = fmod(time_of_day + seconds / DAY_LENGTH, 1.0)
 	recompute()
+	_regen_torches(seconds)
 	offline_report = {"seconds": seconds, "gold": earned, "jobs": done_before - jobs.size()}
 
 func save_game() -> bool:

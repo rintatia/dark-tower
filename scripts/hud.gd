@@ -3,6 +3,7 @@ extends CanvasLayer
 ## modal panels (build menu, room info, lift, workers, quests, report).
 
 const RoomPreview := preload("res://scripts/room_preview.gd")
+const DungeonView := preload("res://scripts/dungeon_view.gd")
 
 const C_BG := Color("120c16")
 const C_PANEL := Color("1c1422")
@@ -24,6 +25,8 @@ var tower: Node2D
 var root: Control
 var lbl_gold: Label
 var lbl_shards: Label
+var lbl_torch: Label
+var dungeon: Control = null
 var lbl_rating: Label
 var lbl_mana: Label
 var lbl_blood: Label
@@ -145,12 +148,14 @@ func _build_ui() -> void:
 	tv.add_child(row1)
 	lbl_gold = _label("", 26, C_GOLD)
 	lbl_shards = _label("", 22, Color("7affd0"))
+	lbl_torch = _label("", 20, Color("ffb060"))
 	lbl_rating = _label("", 22, C_GOLD)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl_time = _label("", 18, C_DIM)
 	row1.add_child(lbl_gold)
 	row1.add_child(lbl_shards)
+	row1.add_child(lbl_torch)
 	row1.add_child(sp)
 	row1.add_child(lbl_time)
 	row1.add_child(lbl_rating)
@@ -202,7 +207,7 @@ func _build_ui() -> void:
 	bottom.add_theme_stylebox_override("panel", _style(Color(0.07, 0.04, 0.09, 0.92), C_BORDER, 14, 2))
 	root.add_child(bottom)
 	var grid := GridContainer.new()
-	grid.columns = 3
+	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	bottom.add_child(grid)
@@ -210,10 +215,14 @@ func _build_ui() -> void:
 	btn_dig = _button("", _confirm_dig, 18)
 	var buttons := [
 		btn_floor, btn_dig,
+		_button("Dungeon", open_dungeon, 18),
 		_button("Gargoyle", func() -> void: _open("workers"), 18),
 		_button("Lift Tulang", func() -> void: _open("lift"), 18),
 		_button("Misi", func() -> void: _open("quests"), 18),
 		_button("Laporan", func() -> void: _open("report"), 18),
+		_button("Suara", func() -> void:
+			Sfx.set_muted(not Sfx.muted)
+			Game.toast.emit("Suara %s" % ("mati" if Sfx.muted else "nyala")), 18),
 	]
 	for b in buttons:
 		var bb: Button = b
@@ -283,6 +292,7 @@ func _fmt(v: float) -> String:
 func _refresh() -> void:
 	lbl_gold.text = "Emas %s" % _fmt(Game.gold)
 	lbl_shards.text = "Jiwa %d" % Game.shards
+	lbl_torch.text = "Obor %d/%d" % [Game.torches, Game.max_torches()]
 	lbl_rating.text = "★".repeat(Game.rating) + "☆".repeat(5 - Game.rating)
 	lbl_time.text = "Malam" if Game.is_night() else "Senja"
 	lbl_mana.text = "Mana %d/%d" % [int(Game.mana_supply), int(Game.mana_demand)]
@@ -296,7 +306,7 @@ func _refresh() -> void:
 	quest_bar.max_value = float(q["target"])
 	quest_bar.value = minf(Game.quest_progress(q), float(q["target"]))
 	btn_floor.text = "Lantai +\n%s" % _fmt(float(Game.floor_cost()))
-	btn_dig.text = "Gali Kripta\n%s" % _fmt(float(Game.crypt_cost()))
+	btn_dig.text = "Gali\n%s" % _fmt(float(Game.crypt_cost()))
 	var ems := Game.active_emergencies()
 	btn_emergency.visible = ems.size() > 0
 	if ems.size() > 0:
@@ -322,6 +332,17 @@ func _next_toast() -> void:
 	toast_lbl.modulate.a = 1.0
 
 # ------------------------------------------------------------------ actions
+func open_dungeon() -> void:
+	if dungeon != null:
+		return
+	_close()
+	dungeon = DungeonView.new()
+	root.add_child(dungeon)
+	dungeon.closed.connect(func() -> void:
+		dungeon.queue_free()
+		dungeon = null
+		_refresh())
+
 func _confirm_floor() -> void:
 	if Game.build_floor():
 		Sfx.play("build")
