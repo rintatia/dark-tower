@@ -1,4 +1,4 @@
-name: Dark Tower Android debug APK
+name: Dark Tower Android APK
 
 on:
   workflow_dispatch:
@@ -65,23 +65,57 @@ jobs:
       - name: Import project resources
         run: godot --headless --editor --path . --quit
 
-      - name: Export debug APK
+      - name: Prepare release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/sign"
+          KS="$RUNNER_TEMP/sign/release.keystore"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$KS"
+            PASS="$KEYSTORE_PASSWORD"
+            echo "SIGNING_MODE=permanent" >> "$GITHUB_ENV"
+          else
+            echo "::warning::KEYSTORE_BASE64 / KEYSTORE_PASSWORD secrets not set. Using a temporary release key; installs work but updates will need a reinstall."
+            PASS="$(openssl rand -hex 16)"
+            keytool -genkeypair -keystore "$KS" -alias darktower -keyalg RSA -keysize 4096 -validity 36500 \
+              -dname "CN=Dark Tower, O=rintatia, C=ID" -storepass "$PASS" -keypass "$PASS" -noprompt
+            echo "SIGNING_MODE=temporary" >> "$GITHUB_ENV"
+          fi
+          echo "::add-mask::$PASS"
+          echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$KS" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=darktower" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+
+      - name: Stamp version code
+        run: sed -i "0,/^version\/code=.*/s//version\/code=${GITHUB_RUN_NUMBER}/" export_presets.cfg
+
+      - name: Export signed release APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug "Android Debug" build/DarkTower-debug.apk
-          test -s build/DarkTower-debug.apk
+          godot --headless --path . --export-release "Android Release" build/DarkTower.apk
+          test -s build/DarkTower.apk
 
-      - name: Verify APK archive and signature
+      - name: Verify APK is signed, not debuggable, and asks for no permissions
         run: |
-          unzip -t build/DarkTower-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose build/DarkTower-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging build/DarkTower-debug.apk | head -n 20
+          BT="$ANDROID_HOME/build-tools/35.0.1"
+          unzip -t build/DarkTower.apk > /dev/null
+          "$BT/apksigner" verify --verbose --print-certs build/DarkTower.apk | tee /tmp/sig.txt
+          if grep -q "CN=Android Debug" /tmp/sig.txt; then echo "Signed with a debug key"; exit 1; fi
+          "$BT/aapt" dump badging build/DarkTower.apk | tee /tmp/badging.txt | head -n 25
+          if grep -q "application-debuggable" /tmp/badging.txt; then echo "APK is debuggable"; exit 1; fi
+          "$BT/aapt" dump permissions build/DarkTower.apk | tee /tmp/perms.txt
+          if grep -q "uses-permission" /tmp/perms.txt; then echo "APK requests permissions"; exit 1; fi
+          sha256sum build/DarkTower.apk | tee build/DarkTower.apk.sha256
 
-      - name: Upload test APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Dark-Tower-Android-Debug-APK
-          path: build/DarkTower-debug.apk
+          name: Dark-Tower-Android-APK
+          path: |
+            build/DarkTower.apk
+            build/DarkTower.apk.sha256
           if-no-files-found: error
           retention-days: 30
 
@@ -90,8 +124,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          cp build/DarkTower.apk build/DarkTower-debug.apk
+          SHA=$(cut -d' ' -f1 build/DarkTower.apk.sha256)
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest build/DarkTower-debug.apk \
-            --title "Dark Tower (latest debug build)" \
-            --notes "Automatic debug build from ${GITHUB_SHA::7}. Direct download: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/DarkTower-debug.apk" \
+          gh release create latest build/DarkTower.apk build/DarkTower.apk.sha256 build/DarkTower-debug.apk \
+            --title "Dark Tower (latest)" \
+            --notes "Release-signed build ${GITHUB_SHA::7} (signing: ${SIGNING_MODE}). Not debuggable, requests no Android permissions, no ads, no network access. SHA-256: ${SHA}. Download: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/DarkTower.apk" \
             --latest

@@ -28,12 +28,14 @@ A dark fantasy pixel-art tower builder for Android (Godot 4.7.2). Raise an endle
 
 ## Download
 
-**APK (latest build):** https://github.com/rintatia/dark-tower/releases/latest/download/DarkTower-debug.apk
+**APK (latest official release build):** https://github.com/rintatia/dark-tower/releases/latest/download/DarkTower.apk
+
+The APK is release-signed (not a debug build), not debuggable, and requests **no Android permissions** (no internet, no storage, nothing). A SHA-256 checksum is published next to it.
 
 ## Build the APK (GitHub Actions, free)
 
-1. Open **Actions**, then *Dark Tower Android debug APK* (it runs automatically on push, or use **Run workflow**).
-2. Download the artifact **Dark-Tower-Android-Debug-APK**, which contains `DarkTower-debug.apk`.
+1. Open **Actions**, then *Dark Tower Android APK* (it runs automatically on push, or use **Run workflow**).
+2. Or download the artifact **Dark-Tower-Android-APK** (`DarkTower.apk`). For a permanent signing key, add repository secrets `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD`.
 3. Install it on an ARM64 Android phone (allow installs from unknown sources).
 
 *Dark Tower validation* runs a static audit, the Godot import and a 490-check gameplay smoke test.
