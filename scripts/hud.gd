@@ -1387,7 +1387,7 @@ func _render_collection() -> void:
 		b.disabled = claimed or have < total
 		v.add_child(b)
 		modal_body.add_child(c[0])
-	var seen_races: Array = []
+	var seen_races := PackedStringArray()
 	for rid in Races.ids():
 		if Game.codex.has("race_" + String(rid)):
 			seen_races.append(String(Races.info(String(rid))["name"]))
@@ -1396,7 +1396,7 @@ func _render_collection() -> void:
 	modal_body.add_child(_label("Alchemical discoveries", 18, C_GOLD))
 	var found := 0
 	for key in Game.codex:
-		if String(key).begins_with("seen_"):
+		if String(key).begins_with("seen_") or String(key).begins_with("race_") or not (Game.codex[key] is String):
 			continue
 		var it := Game.item_def(String(Game.codex[key]))
 		if it.is_empty():

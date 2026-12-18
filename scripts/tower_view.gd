@@ -573,7 +573,7 @@ func _draw_mood(r: Dictionary, d: Dictionary, rect: Rect2) -> void:
 func _draw_agents(view: Rect2) -> void:
 	for a in crowd.agents:
 		var st := String(a["state"])
-		if st == "away" or st == "ride":
+		if st == "away" or st == "ride" or st == "stairs":
 			continue
 		var p := Vector2(float(a["x"]), Crowd.floor_y(int(a["level"])))
 		if not view.grow(60.0).has_point(p):

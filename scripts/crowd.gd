@@ -6,8 +6,10 @@ extends RefCounted
 
 const FLOOR_H := 130.0
 const WALK_SPEED := 46.0
-const DOOR_TIME := 0.9
-const MAX_AGENTS := 160
+const DOOR_TIME := 0.6
+const STAIR_PATIENCE := 10.0
+const STAIR_SEC_PER_FLOOR := 2.2
+const MAX_AGENTS := 120
 
 var rooms_x: float = 100.0
 var tower_w: float = 1116.0
@@ -30,10 +32,10 @@ static func floor_y(level: int) -> float:
 	return -float(level) * FLOOR_H - 8.0
 
 func lift_capacity() -> int:
-	return 4 + 2 * Game.lift_level
+	return 6 + 3 * Game.lift_level
 
 func lift_speed() -> float:
-	return 1.4 + 0.5 * float(Game.lift_level)
+	return 2.4 + 0.7 * float(Game.lift_level)
 
 # ------------------------------------------------------------------ update
 func update(dt: float) -> void:
@@ -150,7 +152,7 @@ func _leave(a: Dictionary) -> void:
 func _decide(a: Dictionary) -> void:
 	var night := Game.is_night()
 	var roll := rng.randf()
-	var active := 0.45 if (night == bool(a["nocturnal"])) else 0.2
+	var active := 0.3 if (night == bool(a["nocturnal"])) else 0.12
 	if roll > active:
 		_idle_in(a, String(a["home"]))
 		return
@@ -177,7 +179,7 @@ func _idle_in(a: Dictionary, key: String) -> void:
 	a["state"] = "idle"
 	a["goal"] = key
 	a["target_x"] = rng.randf_range(span.x, span.y)
-	a["timer"] = rng.randf_range(5.0, 16.0)
+	a["timer"] = rng.randf_range(10.0, 28.0)
 
 # ------------------------------------------------------------------ agents
 func _update_agent(a: Dictionary, dt: float) -> void:
@@ -199,9 +201,23 @@ func _update_agent(a: Dictionary, dt: float) -> void:
 		"to_lift":
 			if _step_toward(a, float(a["target_x"]), dt):
 				a["state"] = "wait_lift"
+				a["timer"] = 0.0
 				var calls: Dictionary = lift["calls"]
 				calls[int(a["level"])] = true
-		"wait_lift", "ride":
+		"wait_lift":
+			a["timer"] = float(a.get("timer", 0.0)) + dt
+			if float(a["timer"]) > STAIR_PATIENCE:
+				# too slow: take the stairwell beside the lift
+				a["state"] = "stairs"
+				a["timer"] = STAIR_SEC_PER_FLOOR * float(absi(int(a["dest_level"]) - int(a["level"])))
+		"stairs":
+			a["timer"] = float(a["timer"]) - dt
+			if float(a["timer"]) <= 0.0:
+				a["level"] = int(a["dest_level"])
+				a["x"] = lift_wait_x
+				a["state"] = "walk"
+				a["target_x"] = float(a["dest_x"])
+		"ride":
 			pass
 		"outside":
 			if _step_toward(a, float(a["target_x"]), dt):
