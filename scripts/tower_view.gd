@@ -77,7 +77,7 @@ func _clamp_camera() -> void:
 # ------------------------------------------------------------------ input
 ## Input arrives from the HUD's touch layer (the world renders inside a
 ## low-resolution SubViewport, so screen and world are converted here).
-const PIXEL := 3.0
+const PIXEL := 2.0
 var zoomed_out: bool = false
 
 func view_scale() -> float:

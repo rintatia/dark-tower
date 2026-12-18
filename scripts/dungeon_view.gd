@@ -31,7 +31,7 @@ func _ready() -> void:
 	var frame := SubViewportContainer.new()
 	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	frame.stretch = true
-	frame.stretch_shrink = 3
+	frame.stretch_shrink = 2
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(frame)
@@ -43,7 +43,7 @@ func _ready() -> void:
 	vp.add_child(canvas)
 	var cam := Camera2D.new()
 	cam.position = Vector2(360, 640)
-	cam.zoom = Vector2(1.0 / 3.0, 1.0 / 3.0)
+	cam.zoom = Vector2(0.5, 0.5)
 	canvas.add_child(cam)
 
 	var text_layer := Control.new()

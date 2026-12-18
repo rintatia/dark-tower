@@ -94,7 +94,7 @@ func _process(_d: float) -> void:
 		if hud.dungeon != null:
 			hud.dungeon.queue_free()
 			hud.dungeon = null
-		var want := 0.42 / 3.0 if String(s[0]) == "zoomout" else 1.0 / 3.0
+		var want := 0.42 / 2.0 if String(s[0]) == "zoomout" else 1.0 / 2.0
 		cam.zoom = Vector2(want, want)
 		cam.position.y = float(s[1])
 		cam.position.x = 1180.0 if String(s[2]) == "gate" else (700.0 if String(s[0]) == "zoomout" else 360.0)

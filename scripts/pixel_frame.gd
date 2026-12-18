@@ -7,7 +7,7 @@ var view: SubViewport
 func setup(content: Control, min_size: Vector2) -> void:
 	custom_minimum_size = min_size
 	stretch = true
-	stretch_shrink = 3
+	stretch_shrink = 2
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	view = SubViewport.new()
