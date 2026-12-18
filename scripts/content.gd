@@ -33,8 +33,61 @@ const BASE_UNLOCK := {
 	"blood_moon_altar": 25,
 }
 
+## Endless levels: exponential early, then steady growth so it never stops.
 static func xp_needed(level: int) -> float:
-	return roundf(120.0 * pow(1.32, float(level - 1)))
+	var l := float(level)
+	if level <= 30:
+		return roundf(120.0 * pow(1.32, l - 1.0))
+	return roundf(120.0 * pow(1.32, 29.0) * (1.0 + 0.12 * (l - 30.0)))
+
+const ENDLESS_FROM := 35
+const ENDLESS_PREFIX := ["Abyssal", "Eclipse", "Nightbound", "Soulforged", "Starless", "Dread", "Hollow", "Eternal", "Wailing", "Blighted", "Moonlit", "Obsidian"]
+const ENDLESS_NOUN := {
+	"dwelling": ["Manor", "Sanctum", "Crypt Suite", "Roost", "Spire Loft"],
+	"commerce": ["Emporium", "Bazaar", "Exchange", "Forge", "Apothecarium"],
+	"leisure": ["Grotto", "Opera", "Baths", "Gardens", "Arena"],
+	"utility": ["Well", "Furnace", "Reservoir", "Conduit", "Engine"],
+}
+
+## Two brand-new buildings for every Tower Level from 35 onward, forever.
+## Deterministic per level, built from the hand-made archetypes.
+static func endless_rooms(level: int, base: Array) -> Array:
+	var out: Array = []
+	if level < ENDLESS_FROM:
+		return out
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("dark-tower-level-%d" % level)
+	var pool: Array = []
+	for b in base:
+		if String((b as Dictionary)["cat"]) != "landmark":
+			pool.append(b)
+	var k := float(level - ENDLESS_FROM)
+	for i in range(2):
+		var src: Dictionary = pool[rng.randi_range(0, pool.size() - 1)]
+		var n := make_tier(src, MAX_TIER, 1)
+		var mult := pow(1.35, k + 1.0)
+		var cat := String(src["cat"])
+		var nouns: Array = ENDLESS_NOUN.get(cat, ["Hall"])
+		n["id"] = "lv%d_%d" % [level, i]
+		n["name"] = "%s %s %s" % [ENDLESS_PREFIX[rng.randi_range(0, ENDLESS_PREFIX.size() - 1)], String(src["name"]).split(" ")[0], String(nouns[rng.randi_range(0, nouns.size() - 1)])]
+		n["unlock"] = level
+		n["tier"] = MAX_TIER + 1
+		n["cost"] = roundf(float(n["cost"]) * mult)
+		for f in ["income", "rent", "mana_prod", "blood_prod"]:
+			if n.has(f):
+				n[f] = snappedf(float(n[f]) * mult * 0.8, 0.1)
+		var wall := Color(String(n["wall"]))
+		wall.h = fmod(wall.h + rng.randf(), 1.0)
+		var accent := Color(String(n["accent"]))
+		accent.h = fmod(accent.h + rng.randf_range(0.2, 0.8), 1.0)
+		n["wall"] = "#" + wall.darkened(0.1).to_html(false)
+		n["accent"] = "#" + accent.to_html(false)
+		var props: Array = (n["props"] as Array).duplicate(true)
+		props.append([["moon", "crystal", "torch", "ghost", "raven"][rng.randi_range(0, 4)], rng.randf_range(0.1, 0.9), 0.45])
+		n["props"] = props
+		n["desc"] = "A level %d wonder of the endless tower." % level
+		out.append(n)
+	return out
 
 static func generate_tiers(base: Array) -> Array:
 	var out: Array = []

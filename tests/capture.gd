@@ -54,7 +54,9 @@ func _ready() -> void:
 	Game.time_of_day = 0.9
 	Game.gold = 48250.0
 	shots = [
+		["levelup", -3.0 * 130.0, "levelup"],
 		["zoomout", -3.0 * 130.0, ""],
+		["gate", -260.0, "gate"],
 		["ground", -260.0, ""],
 		["mid", -5.5 * 130.0, ""],
 		["top", -11.5 * 130.0, ""],
@@ -74,6 +76,9 @@ func _process(_d: float) -> void:
 	var tv: Node2D = get_node("Main/PixelView/World/TowerView")
 	var hud: Node = get_node("Main/HUD")
 	var cam: Camera2D = tv.get_node("Camera")
+	if frames == 3:
+		for i in range(400):
+			tv.crowd.update(0.25)
 	var idx := frames / 45
 	if idx >= shots.size():
 		get_tree().quit()
@@ -83,18 +88,22 @@ func _process(_d: float) -> void:
 	if f == 1:
 		hud._queue_popups.clear()
 		hud._close()
+		if hud._levelup != null:
+			hud._levelup.queue_free()
+			hud._levelup = null
 		if hud.dungeon != null:
 			hud.dungeon.queue_free()
 			hud.dungeon = null
-		var want := 1.0 / 6.0 if String(s[0]) == "zoomout" else 1.0 / 3.0
+		var want := 0.42 / 3.0 if String(s[0]) == "zoomout" else 1.0 / 3.0
 		cam.zoom = Vector2(want, want)
 		cam.position.y = float(s[1])
+		cam.position.x = 1180.0 if String(s[2]) == "gate" else (700.0 if String(s[0]) == "zoomout" else 360.0)
 		match String(s[2]):
 			"build": hud._open("build", Vector2i(3, 2))
 			"rooms": hud._open("rooms")
 			"crafted":
 				for k in Game.codex:
-					if not String(k).begins_with("seen_"):
+					if not String(k).begins_with("seen_") and not String(k).begins_with("race_"):
 						hud._last_craft = Game.item_def(String(Game.codex[k]))
 				hud._open("crafted")
 			"bag": hud._open("bag")
@@ -102,6 +111,9 @@ func _process(_d: float) -> void:
 			"market": hud._open("market")
 			"quests": hud._open("quests", 0)
 			"dungeon": hud.open_dungeon()
+			"levelup":
+				Game.ensure_endless(36)
+				hud._show_levelup({"level": 36, "unlocked": ["lv36_0", "lv36_1", "witch_loft_t3", "tavern_t4"]})
 	if f == 20 and String(s[2]) == "dungeon":
 		hud.dungeon._enter()
 		hud.dungeon._on_door(0)

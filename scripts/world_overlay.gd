@@ -23,9 +23,44 @@ func _process(delta: float) -> void:
 	t += delta
 	queue_redraw()
 
+var _touches: Dictionary = {}
+var _pinch_dist: float = 0.0
+
 func _gui_input(event: InputEvent) -> void:
 	if tower == null:
 		return
+	# --- multi-touch: pinch to zoom, two-finger pan
+	if event is InputEventScreenTouch:
+		var st: InputEventScreenTouch = event
+		if st.pressed:
+			_touches[st.index] = st.position
+		else:
+			_touches.erase(st.index)
+		_pinch_dist = 0.0
+		if _touches.size() >= 2:
+			_dragged = true
+		return
+	if event is InputEventScreenDrag:
+		var sd: InputEventScreenDrag = event
+		_touches[sd.index] = sd.position
+		if _touches.size() >= 2:
+			var pts: Array = _touches.values()
+			var a: Vector2 = pts[0]
+			var b: Vector2 = pts[1]
+			var d := a.distance_to(b)
+			if _pinch_dist > 0.0 and d > 1.0:
+				tower.zoom_at(d / _pinch_dist, (a + b) * 0.5, size)
+			_pinch_dist = d
+		return
+	if event is InputEventMagnifyGesture:
+		var mg: InputEventMagnifyGesture = event
+		tower.zoom_at(mg.factor, mg.position, size)
+		return
+	if event is InputEventPanGesture:
+		var pg: InputEventPanGesture = event
+		tower.drag_screen(-pg.delta * 8.0)
+		return
+	# --- single pointer (mouse or emulated touch): drag to pan, tap to select
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
 		if mb.button_index == MOUSE_BUTTON_LEFT:
@@ -34,19 +69,21 @@ func _gui_input(event: InputEvent) -> void:
 				_dragged = false
 				_press = mb.position
 			else:
-				if _pressing and not _dragged:
+				if _pressing and not _dragged and _touches.size() <= 1:
 					tower.tap_screen(mb.position, size)
 				_pressing = false
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-			tower.drag_screen(60.0)
+			tower.zoom_at(1.1, mb.position, size)
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			tower.drag_screen(-60.0)
+			tower.zoom_at(1.0 / 1.1, mb.position, size)
 	elif event is InputEventMouseMotion and _pressing:
 		var mm: InputEventMouseMotion = event
+		if _touches.size() >= 2:
+			return
 		if mm.position.distance_to(_press) > TAP_SLOP:
 			_dragged = true
 		if _dragged:
-			tower.drag_screen(mm.relative.y)
+			tower.drag_screen(mm.relative)
 
 func _w2s(p: Vector2) -> Vector2:
 	return tower.world_to_screen(p, size)
@@ -89,9 +126,9 @@ func _icon(c: Vector2, r: float, kind: String) -> void:
 
 func _fmt(v: float) -> String:
 	if v >= 1_000_000.0:
-		return "%.1fJt" % (v / 1_000_000.0)
+		return "%.1fM" % (v / 1_000_000.0)
 	if v >= 1000.0:
-		return "%.1frb" % (v / 1000.0)
+		return "%.1fK" % (v / 1000.0)
 	if v >= 100.0:
 		return str(int(v))
 	return "%.1f" % v
@@ -168,10 +205,22 @@ func _draw() -> void:
 			var c := _w2s(lr.get_center())
 			var prog := 1.0 - float(j["left"]) / maxf(0.01, float(j["total"]))
 			_txt(c + Vector2(-150, 6), "%s %d%%" % ["BUILDING" if kind == "floor" else "DIGGING", int(prog * 100.0)], 18, Color("e8d8ff"), bold, HORIZONTAL_ALIGNMENT_CENTER, 300.0)
-	# hints
-	var roof := _w2s(Vector2(360.0, top - 330.0))
-	if roof.y > 150.0:
-		_txt(Vector2(0, roof.y), "Tap the sky to raise a new floor", 17, Color(1, 1, 1, 0.45 + 0.2 * sin(t * 2.0)), font, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	var dig := _w2s(Vector2(360.0, float(-Game.bottom) * FLOOR_H + 70.0))
-	if dig.y < size.y - 170.0:
-		_txt(Vector2(0, dig.y), "Tap the earth to dig a new crypt", 17, Color(1, 0.85, 0.7, 0.45 + 0.2 * sin(t * 2.0)), font, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	# floating build buttons (like the classic tower games)
+	var up := _w2s(Vector2(tower.ROOMS_X + tower.TOWER_W * 0.5, -float(Game.top + 1) * FLOOR_H - 40.0))
+	var down := _w2s(Vector2(tower.ROOMS_X + tower.TOWER_W * 0.5, float(-Game.bottom) * FLOOR_H + 40.0))
+	if not Game.floor_job_active("floor"):
+		_plus(up, Color("3aa04a"), Color("8ae09a"), "%s" % _fmt(float(Game.floor_cost())))
+	if not Game.floor_job_active("crypt"):
+		_plus(down, Color("7a40c0"), Color("c090ff"), "%s" % _fmt(float(Game.crypt_cost())))
+
+func _plus(c: Vector2, col: Color, light: Color, label: String) -> void:
+	if c.y < 160.0 or c.y > size.y - 170.0:
+		return
+	var r := 24.0 + sin(t * 3.0) * 1.5
+	draw_circle(c, r + 3.0, Color("0c0810"))
+	draw_circle(c, r, col)
+	draw_circle(c + Vector2(-3, -3), r - 6.0, light.darkened(0.1))
+	draw_circle(c, r - 7.0, col)
+	draw_rect(Rect2(c + Vector2(-12, -3.5), Vector2(24, 7)), Color.WHITE)
+	draw_rect(Rect2(c + Vector2(-3.5, -12), Vector2(7, 24)), Color.WHITE)
+	_txt(Vector2(c.x - 60.0, c.y + r + 20.0), label, 15, Color("ffd84a"), bold, HORIZONTAL_ALIGNMENT_CENTER, 120.0)

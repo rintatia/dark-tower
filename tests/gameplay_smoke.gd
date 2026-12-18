@@ -26,7 +26,7 @@ func _initialize() -> void:
 	g.set_process(false)
 
 	# --- content volume and uniqueness
-	check(g.rooms_data.size() >= 125, "expected 125+ building types, got %d" % g.rooms_data.size())
+	check(g.rooms_data.size() >= 130, "expected 130+ building types, got %d" % g.rooms_data.size())
 	var designs := {}
 	var names := {}
 	for id in g.room_order:
@@ -59,7 +59,7 @@ func _initialize() -> void:
 	check(g.can_place("vampire_crypt", 1, 2).begins_with("Unlocks"), "locked building must be refused")
 	check(g.can_place("mana_well", 1, 4) != "", "utility not above ground")
 	check(g.can_place("cultist_cell", 1, 1) != "", "occupied unit refused (cell is 2 wide)")
-	check(g.can_place("tavern", 1, 4) == "Too wide for this slot", "3-wide room must not fit in last 2 units")
+	check(g.can_place("tavern", 1, 10) == "Too wide for this slot", "3-wide room must not fit in last 2 units")
 	check(g.place_room("tavern", 1, 2), "tavern fits in units 3-5")
 	check(g.occupant(1, 4) == g.key_of(1, 2), "tavern covers 3 units")
 	run_steps(g, 12.0)
@@ -204,6 +204,18 @@ func _initialize() -> void:
 		check(String(q["intro"]).length() > 20, "quests have dialogue")
 
 	check(g.collection_sets().size() == 5, "five collection sets")
+
+	# --- endless levels keep unlocking new buildings
+	g.tower_level = 60
+	g.ensure_endless(60)
+	var lv60 := 0
+	for id in g.room_order:
+		if int(g.room_def(id).get("unlock", 0)) == 60:
+			lv60 += 1
+	check(lv60 >= 2, "every level past 34 unlocks new buildings")
+	check(DarkContent.xp_needed(500) > DarkContent.xp_needed(499) and is_finite(DarkContent.xp_needed(5000)), "XP curve is endless and finite")
+	check(Races.ALL.size() >= 50, "50+ fantasy folk")
+	g.tower_level = 19
 
 	# --- save round trip
 	var snap: Dictionary = g.serialize()

@@ -8,6 +8,7 @@ const DungeonView := preload("res://scripts/dungeon_view.gd")
 const WorldOverlay := preload("res://scripts/world_overlay.gd")
 const PixelFrame := preload("res://scripts/pixel_frame.gd")
 const FarmPlot := preload("res://scripts/farm_plot.gd")
+const LevelUpView := preload("res://scripts/levelup_view.gd")
 
 const C_TEXT := Color("f0e6ff")
 const C_DIM := Color("a898b8")
@@ -63,6 +64,7 @@ var _cauldron: Array = ["", ""]
 var _cauldron_pick: int = -1
 var _last_craft: Dictionary = {}
 var _queue_popups: Array = []
+var _levelup: Control = null
 
 func _ready() -> void:
 	tower = get_node(tower_path)
@@ -93,9 +95,12 @@ func _process(delta: float) -> void:
 		_refresh_acc = 0.0
 		if modal.visible and _modal_kind in ["room", "workers", "report", "quests", "lift", "farm", "market"]:
 			_render_modal()
-	if not modal.visible and dungeon == null and not _queue_popups.is_empty():
+	if not modal.visible and dungeon == null and _levelup == null and not _queue_popups.is_empty():
 		var p: Array = _queue_popups.pop_front()
-		_open(String(p[0]), p[1])
+		if String(p[0]) == "levelup":
+			_show_levelup(p[1])
+		else:
+			_open(String(p[0]), p[1])
 
 # ------------------------------------------------------------------ style
 func _box(fill: String, light: String, dark: String, margin: int = 8) -> StyleBoxTexture:
@@ -467,6 +472,21 @@ func _next_toast() -> void:
 func _on_level_up(level: int, unlocked: Array) -> void:
 	Sfx.play("done")
 	_queue_popups.append(["levelup", {"level": level, "unlocked": unlocked}])
+
+func _show_levelup(info: Dictionary) -> void:
+	var lv := int(info["level"])
+	var v: Control = LevelUpView.new()
+	v.level = lv
+	v.unlocked = info["unlocked"]
+	v.gold_reward = 400.0 * float(lv)
+	v.shard_reward = 1 + (2 if lv % 5 == 0 else 0)
+	root.add_child(v)
+	_levelup = v
+	Sfx.play("done")
+	v.collected.connect(func() -> void:
+		v.queue_free()
+		_levelup = null
+		_refresh())
 
 func _on_quest_completed(q: Dictionary) -> void:
 	Sfx.play("coin")
@@ -1367,6 +1387,12 @@ func _render_collection() -> void:
 		b.disabled = claimed or have < total
 		v.add_child(b)
 		modal_body.add_child(c[0])
+	var seen_races: Array = []
+	for rid in Races.ids():
+		if Game.codex.has("race_" + String(rid)):
+			seen_races.append(String(Races.info(String(rid))["name"]))
+	modal_body.add_child(_label("Bestiary  %d / %d folk seen" % [seen_races.size(), Races.ALL.size()], 18, C_GOLD))
+	modal_body.add_child(_wrap(", ".join(seen_races) if not seen_races.is_empty() else "Watch your tower. Every visitor and tenant is recorded here.", 14, C_TEXT))
 	modal_body.add_child(_label("Alchemical discoveries", 18, C_GOLD))
 	var found := 0
 	for key in Game.codex:

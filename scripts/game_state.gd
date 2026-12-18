@@ -18,7 +18,7 @@ const BACKUP_PATH := "user://dark_tower_save.bak"
 const PREVIOUS_BACKUP_PATH := "user://dark_tower_save.bak2"
 const SCHEMA_VERSION := 2
 const AUTOSAVE_INTERVAL_SECONDS := 30.0
-const SLOTS := 6
+const SLOTS := 12
 const SIM_STEP := 0.5
 const DAY_LENGTH := 180.0
 const MAX_OFFLINE_SECONDS := 8.0 * 3600.0
@@ -44,6 +44,8 @@ var rooms_data: Dictionary = {}
 var room_order: Array[String] = []
 var items_data: Dictionary = {}
 var base_item_ids: Array[String] = []
+var _base_rooms: Array = []
+var _endless_done: int = DarkContent.ENDLESS_FROM - 1
 
 # --- persistent state ---
 var gold: float = 2500.0
@@ -113,6 +115,7 @@ func _ready() -> void:
 func _load_data() -> void:
 	rooms_data.clear()
 	room_order.clear()
+	_endless_done = DarkContent.ENDLESS_FROM - 1
 	items_data.clear()
 	base_item_ids.clear()
 	var base: Array = _read_json("res://data/rooms.json")
@@ -124,10 +127,18 @@ func _load_data() -> void:
 		_register_room(d)
 	for d in DarkContent.generate_tiers(base):
 		_register_room(d)
+	_base_rooms = base
 	for entry in _read_json("res://data/items.json"):
 		var it: Dictionary = entry
 		items_data[String(it["id"])] = it
 		base_item_ids.append(String(it["id"]))
+
+## Makes sure endless-level buildings exist up to (level + 3) for previews.
+func ensure_endless(level: int) -> void:
+	while _endless_done < level + 3:
+		_endless_done += 1
+		for d in DarkContent.endless_rooms(_endless_done, _base_rooms):
+			_register_room(d)
 
 func _register_room(d: Dictionary) -> void:
 	var id := String(d["id"])
@@ -165,6 +176,7 @@ func new_game() -> void:
 	dungeon_best = 0
 	tower_level = 1
 	xp = 0.0
+	ensure_endless(1)
 	inventory = {"moss_spores": 3, "mandrake_seed": 1, "bone": 2, "black_wax": 2}
 	custom_items = {}
 	custom_rooms = {}
@@ -314,6 +326,7 @@ func add_xp(amount: float) -> void:
 	while xp >= DarkContent.xp_needed(tower_level):
 		xp -= DarkContent.xp_needed(tower_level)
 		tower_level += 1
+		ensure_endless(tower_level)
 		var unlocked: Array = []
 		for id in room_order:
 			if int(room_def(id).get("unlock", 1)) == tower_level:
@@ -1310,6 +1323,7 @@ func deserialize(p: Dictionary) -> bool:
 	torch_timer = float(p.get("torch_timer", 0.0))
 	dungeon_best = int(p.get("dungeon_best", 0))
 	tower_level = int(p.get("tower_level", 1))
+	ensure_endless(tower_level)
 	xp = float(p.get("xp", 0.0))
 	stats = p.get("stats", {})
 	inventory = {}

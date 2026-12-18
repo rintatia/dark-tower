@@ -12,8 +12,11 @@ A dark fantasy pixel-art tower builder for Android (Godot 4.7.2). Raise an endle
 
 ## Features
 
-- **Endless tower:** build floors up and crypts down, forever. Each floor has 6 units, and rooms are 1, 2 or 3 units wide (landmarks span the whole floor).
-- **150+ buildings:** 30 hand-made archetypes in 4 tiers each (Grand, Cursed, Ancient, Infernal). New ones unlock at almost every **Tower Level**, and alchemy Blueprints create one-of-a-kind buildings.
+- **Endless tower:** build floors up and crypts down, forever. Each floor is 12 units wide; rooms are 1, 2 or 3 units, landmarks 6. Pan in every direction and pinch to zoom.
+- **A living tower:** 54 fantasy folk (elves, dwarves, orcs, fairies, dragon whelps, werewolves, vampires, liches, angels, centaurs, naga...) live, shop, queue for the demand-driven Bone Lift, and leave through the gate to the road and come back.
+- **Dark fantasy world:** parallax mountains with a vampire castle and volcano, a gothic city, a dead forest with a witch hut, lantern hills, and a dragon crossing the sky.
+- **Endless levels:** full-screen level-up celebration; every level from 35 on unlocks two new procedural buildings, forever.
+- **130+ buildings at launch, unlimited later:** 30 hand-made archetypes, each in 4 more tiers (Grand, Cursed, Ancient, Infernal). New ones unlock at almost every **Tower Level**, and alchemy Blueprints create one-of-a-kind buildings.
 - **Simulation:** rent, shops, customers, Mana and Blood utilities, neighbour synergies, happiness, curses (decay), emergencies, gargoyle workers, Bone Lift reach, day and night, offline income.
 - **Endless quests:** three requests at a time from the tower's tenants (Countess Morvane, Old Ilvar, Granny Grizelda...), each with its own dialogue.
 - **Farming:** a graveyard farm grows crops from seeds.
