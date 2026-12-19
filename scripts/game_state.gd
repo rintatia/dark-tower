@@ -628,7 +628,7 @@ func arcade_finish(game_id: String, score: int) -> Dictionary:
 	var lvl := float(tower_level)
 	var out := {"gold": 0.0, "xp": 0.0, "shards": 0, "item": "", "best": false}
 	out["gold"] = roundf(perf * (120.0 + 70.0 * lvl))
-	out["xp"] = roundf(perf * DarkContent.xp_needed(tower_level) * 0.06)
+	out["xp"] = roundf(perf * DarkContent.xp_needed(tower_level) * 0.025)
 	if perf >= 1.6:
 		out["shards"] = 2
 	elif perf >= 1.0:

@@ -14,6 +14,10 @@ const MAX_AGENTS := 120
 var rooms_x: float = 100.0
 var tower_w: float = 1116.0
 var lift_wait_x: float = 116.0
+## Shaft edges: folk wait on their own side, so nobody steps into the
+## rented home left of the lift except its tenants.
+var shaft_l: float = 0.0
+var shaft_r: float = 0.0
 var slot_w: float = 93.0
 var lift_gap: float = 0.0
 var wing_slots: int = 3
@@ -80,7 +84,7 @@ func _sync_residents() -> void:
 		var d := Game.room_def(String(r["id"]))
 		if String(d["cat"]) != "dwelling":
 			continue
-		var want := mini(3, int(d.get("residents", 1)))
+		var want := beds_for(d)
 		if Game.lease_of(r).is_empty():
 			want = 0
 		var have := int(by_home.get(String(k), 0))
@@ -98,6 +102,13 @@ func _spawn_resident(home: String, d: Dictionary) -> void:
 	var r: Dictionary = Game.rooms[home]
 	var span := _room_span(home)
 	var accent := Color(String(d.get("accent", "#888888")))
+	var used := {}
+	for o in agents:
+		if String(o["kind"]) == "resident" and String(o["home"]) == home and not bool(o.get("gone", false)):
+			used[int(o.get("bed", 0))] = true
+	var bed := 0
+	while used.has(bed):
+		bed += 1
 	var lease: Dictionary = Game.lease_of(r)
 	var race := String(lease["race"]) if not lease.is_empty() else Races.pick_for_home(String(d.get("base", d.get("id", ""))), rng, Game.tower_level)
 	Game.codex["race_" + race] = true
@@ -106,6 +117,7 @@ func _spawn_resident(home: String, d: Dictionary) -> void:
 		"color": accent.darkened(0.4), "level": int(r["level"]), "x": rng.randf_range(span.x, span.y),
 		"state": "idle", "timer": rng.randf_range(2.0, 12.0), "target_x": 0.0, "facing": 1.0,
 		"dest_level": 0, "dest_x": 0.0, "then": "", "goal": "", "speed": WALK_SPEED * rng.randf_range(0.8, 1.2),
+		"bed": bed,
 	})
 	_next_id += 1
 
@@ -152,7 +164,34 @@ func _travel(a: Dictionary, level: int, x: float, then: String) -> void:
 		a["target_x"] = x
 	else:
 		a["state"] = "to_lift"
-		a["target_x"] = lift_wait_x + rng.randf_range(0.0, 22.0)
+		a["target_x"] = _wait_x(float(a["x"]), int(a["level"]))
+
+func _wait_x(from_x: float, level: int) -> float:
+	if shaft_r <= shaft_l:
+		return lift_wait_x + rng.randf_range(0.0, 22.0)
+	if from_x < shaft_l and level != 0:
+		return shaft_l - rng.randf_range(8.0, 18.0)
+	return shaft_r + rng.randf_range(8.0, 24.0)
+
+## Where to step out of the lift for a destination on that floor.
+func _exit_x(dest_x: float, level: int) -> float:
+	if shaft_r <= shaft_l:
+		return lift_wait_x
+	if dest_x < shaft_l and level != 0:
+		return shaft_l - 6.0
+	return shaft_r + 6.0
+
+## Number of beds (and tenants) in a home: at most 3.
+static func beds_for(d: Dictionary) -> int:
+	return clampi(int(d.get("residents", 1)), 1, 3)
+
+func bed_x(a: Dictionary) -> float:
+	var hk := String(a["home"])
+	if not Game.rooms.has(hk):
+		return float(a["x"])
+	var span := _room_span(hk)
+	var n := beds_for(Game.room_def(String(Game.rooms[hk]["id"])))
+	return span.x + (span.y - span.x) * (float(int(a.get("bed", 0)) % n) + 0.5) / float(n)
 
 func _go_to_room(a: Dictionary, key: String, then: String) -> void:
 	if not Game.rooms.has(key):
@@ -172,11 +211,9 @@ func _decide(a: Dictionary) -> void:
 	if String(a["kind"]) == "resident" and night != bool(a["nocturnal"]) and rng.randf() < 0.65:
 		var hk := String(a["home"])
 		if Game.rooms.has(hk) and int(a["level"]) == int(Game.rooms[hk]["level"]):
-			var span := _room_span(hk)
-			a["state"] = "sleep"
+			a["state"] = "to_bed"
 			a["goal"] = hk
-			a["x"] = clampf(float(a["x"]), span.x, span.y)
-			a["timer"] = rng.randf_range(18.0, 40.0)
+			a["target_x"] = bed_x(a)
 			return
 		_idle_in(a, hk)
 		return
@@ -243,11 +280,16 @@ func _update_agent(a: Dictionary, dt: float) -> void:
 			a["timer"] = float(a["timer"]) - dt
 			if float(a["timer"]) <= 0.0:
 				a["level"] = int(a["dest_level"])
-				a["x"] = lift_wait_x
+				a["x"] = _exit_x(float(a["dest_x"]), int(a["level"]))
 				a["state"] = "walk"
 				a["target_x"] = float(a["dest_x"])
 		"ride":
 			pass
+		"to_bed":
+			if _step_toward(a, float(a["target_x"]), dt * 0.7):
+				a["state"] = "sleep"
+				a["x"] = bed_x(a)
+				a["timer"] = rng.randf_range(18.0, 40.0)
 		"sleep":
 			a["timer"] = float(a["timer"]) - dt
 			if float(a["timer"]) <= 0.0:
@@ -353,7 +395,7 @@ func _stop_at(level: int) -> void:
 		if int(a["dest_level"]) == level:
 			riders.erase(id)
 			a["level"] = level
-			a["x"] = lift_wait_x
+			a["x"] = _exit_x(float(a["dest_x"]), level)
 			a["state"] = "walk"
 			a["target_x"] = float(a["dest_x"])
 	# load

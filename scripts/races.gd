@@ -701,7 +701,8 @@ static func _wings_back(ci: CanvasItem, r: Dictionary, p: Vector2, k: float, t: 
 			var c2 := Color(String(r["skin"])).darkened(0.35) if w != "dragon_small" else Color("8a2a2a")
 			var wing := PackedVector2Array([base, base + Vector2(-10 * f, -8 - flap) * k, base + Vector2(-9 * f, -1) * k, base + Vector2(-6 * f, 1) * k, base + Vector2(-3 * f, 3) * k])
 			_outline(ci, wing, 0.8 * k)
-			ci.draw_colored_polygon(wing, c2)
+			for wi in range(1, wing.size() - 1):
+				ci.draw_primitive(PackedVector2Array([wing[0], wing[wi], wing[wi + 1]]), PackedColorArray([c2, c2, c2]), PackedVector2Array())
 			ci.draw_line(base, base + Vector2(-10 * f, -8 - flap) * k, c2.lightened(0.3), 0.8 * k)
 		"moth":
 			for sy in [-1.0, 1.0]:

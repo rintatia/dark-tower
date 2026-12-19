@@ -269,6 +269,7 @@ func _initialize() -> void:
 	check(float(x_res["xp"]) > 0.0, "arcade gives EXP")
 	check(int(g.arcade_best.get("bat_swat", 0)) == 450, "arcade best saved")
 	g.arcade_tokens = 0
+	g.arcade_timer = 0.0
 	g._regen_arcade(g.ARCADE_REGEN_SECONDS + 1.0)
 	check(g.arcade_tokens == 1, "arcade tokens regenerate")
 

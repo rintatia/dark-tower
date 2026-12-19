@@ -18,9 +18,31 @@ const SOUL := Color("7affd0")
 static func flicker(t: float, seed: float) -> float:
 	return 0.75 + 0.25 * sin(t * 9.0 + seed * 13.1) * sin(t * 5.3 + seed * 3.7)
 
+## Soft light: one radial-gradient sprite (smooth falloff, one draw call).
+static var _glow_tex: Texture2D
+
+static func _glow_texture() -> Texture2D:
+	if _glow_tex == null:
+		var g := Gradient.new()
+		g.set_offset(0, 0.0)
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.add_point(0.35, Color(1, 1, 1, 0.45))
+		g.add_point(0.7, Color(1, 1, 1, 0.12))
+		g.set_offset(g.get_point_count() - 1, 1.0)
+		g.set_color(g.get_point_count() - 1, Color(1, 1, 1, 0))
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.5)
+		gt.fill_to = Vector2(1.0, 0.5)
+		gt.width = 64
+		gt.height = 64
+		_glow_tex = gt
+	return _glow_tex
+
 static func glow(ci: CanvasItem, p: Vector2, r: float, col: Color, strength: float = 0.35) -> void:
-	ci.draw_circle(p, r * 1.15, Color(col.r, col.g, col.b, strength * 0.16))
-	ci.draw_circle(p, r * 0.6, Color(col.r, col.g, col.b, strength * 0.22))
+	var rr := r * 1.25
+	ci.draw_texture_rect(_glow_texture(), Rect2(p - Vector2(rr, rr), Vector2(rr, rr) * 2.0), false, Color(col.r, col.g, col.b, clampf(strength * 0.9, 0.0, 1.0)))
 
 static func flame(ci: CanvasItem, p: Vector2, s: float, t: float, seed: float, col: Color = FLAME) -> void:
 	var f := flicker(t, seed)

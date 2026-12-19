@@ -36,9 +36,10 @@ const BASE_UNLOCK := {
 ## Endless levels: exponential early, then steady growth so it never stops.
 static func xp_needed(level: int) -> float:
 	var l := float(level)
+	# balanced: steady early levels, slower later, never a wall
 	if level <= 30:
-		return roundf(120.0 * pow(1.32, l - 1.0))
-	return roundf(120.0 * pow(1.32, 29.0) * (1.0 + 0.12 * (l - 30.0)))
+		return roundf(150.0 * pow(1.34, l - 1.0))
+	return roundf(150.0 * pow(1.34, 29.0) * (1.0 + 0.15 * (l - 30.0)))
 
 const ENDLESS_FROM := 35
 const ENDLESS_PREFIX := ["Abyssal", "Eclipse", "Nightbound", "Soulforged", "Starless", "Dread", "Hollow", "Eternal", "Wailing", "Blighted", "Moonlit", "Obsidian"]

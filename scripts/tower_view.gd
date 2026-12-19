@@ -51,6 +51,8 @@ func _ready() -> void:
 	crowd.rooms_x = ROOMS_X
 	crowd.tower_w = TOWER_W
 	crowd.lift_wait_x = SHAFT_X - 14.0
+	crowd.shaft_l = ROOMS_X + WING_W
+	crowd.shaft_r = RIGHT_X
 	crowd.slot_w = SLOT_W
 	crowd.lift_gap = LIFT_GAP
 	crowd.wing_slots = WING_SLOTS
@@ -627,25 +629,42 @@ static var _shingle_tex: ImageTexture
 static func _make_tiles() -> void:
 	if _brick_tex != null:
 		return
-	var img := Image.create(60, 32, false, Image.FORMAT_RGBA8)
+	# a large brick sheet so the pattern never looks repeated: shade varies
+	# per brick, with chipped corners, cracks and a little moss
+	var tw := 240
+	var th := 128
+	var img := Image.create(tw, th, false, Image.FORMAT_RGBA8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
-	for row in range(2):
-		var off := 0 if row == 0 else 15
-		for bx in range(-1, 3):
+	for row in range(th / 16):
+		var off := 0 if row % 2 == 0 else 15
+		for bx in range(-1, tw / 30 + 1):
 			var x0 := bx * 30 + off
-			var v := rng.randf()
-			var base := 0.84 if v > 0.3 else (0.78 if v > 0.12 else 0.9)
+			var base := rng.randf_range(0.74, 0.92)
+			var mossy := rng.randf() < 0.08
+			var cracked := rng.randf() < 0.12
 			for y in range(row * 16, row * 16 + 16):
 				for x in range(x0, x0 + 30):
-					if x < 0 or x >= 60:
-						continue
+					var xx := posmod(x, tw)
+					var ly := y - row * 16
+					var lx := x - x0
 					var g := base
-					if y == row * 16 or x == x0:
+					if ly == 0 or lx == 0:
+						g = 0.56
+					elif ly == 1 or lx == 1:
+						g = minf(1.0, base + 0.12)
+					elif ly == 15 or lx == 29:
+						g = base - 0.1
+					elif (lx + ly * 3) % 7 == 0 and rng.randf() < 0.3:
+						g = base - 0.04
+					if (lx <= 2 and ly <= 2) and rng.randf() < 0.4:
 						g = 0.6
-					elif y == row * 16 + 1:
-						g = 1.0
-					img.set_pixel(x, y, Color(g, g, g))
+					var c := Color(g, g, g)
+					if cracked and lx == 10 + ly / 3 and ly > 3:
+						c = Color(0.55, 0.55, 0.58)
+					if mossy and ly >= 11 and rng.randf() < 0.55:
+						c = Color(0.55, 0.78, 0.6)
+					img.set_pixel(xx, y, c)
 	_brick_tex = ImageTexture.create_from_image(img)
 	var sh := Image.create(10, 9, false, Image.FORMAT_RGBA8)
 	for y in range(9):
@@ -807,14 +826,19 @@ func _draw_room(key: String) -> void:
 	var props: Array = d.get("props", [])
 	var seed := float(level * 7 + slot * 3)
 	var scale := 1.0
+	var is_home := String(d.get("cat", "")) == "dwelling"
 	for pr in props:
 		var arr: Array = pr
+		if is_home and String(arr[0]) in ["bed", "coffin", "ghost"]:
+			continue
 		var px := rect.position.x + float(arr[1]) * rect.size.x
 		var py_frac := float(arr[2])
 		var py := floor_p.y - (1.0 - py_frac) * (rect.size.y - 8.0)
 		var prop_scale := scale * (1.0 + 0.06 * float(mini(int(r["lvl"]), 5) - 1))
 		DarkArt.prop(self, String(arr[0]), Vector2(px, py), prop_scale, t, accent, seed)
 		seed += 1.7
+	if is_home and Game.is_finished(r):
+		_draw_beds(rect, d, accent)
 	_room_facade(rect, accent, float(level * 13 + slot * 5))
 	if not Game.is_finished(r):
 		_draw_construction(rect, key)
@@ -915,27 +939,54 @@ func _draw_agents(view: Rect2) -> void:
 		if st == "sleep":
 			_draw_sleeper(a, p)
 			continue
-		var walking := st in ["walk", "to_lift", "outside", "return"] or (st == "idle" and absf(float(a["x"]) - float(a["target_x"])) > 1.0)
+		var walking := st in ["walk", "to_lift", "outside", "return", "to_bed"] or (st == "idle" and absf(float(a["x"]) - float(a["target_x"])) > 1.0)
 		Races.draw(self, String(a["race"]), p, 1.45, t, float(a["facing"]), walking, float(int(a["id"])))
+
+## One bed per tenant, at the same spots the crowd uses (Crowd.bed_x).
+func _bed_x(rect: Rect2, k: int, n: int) -> float:
+	var x0 := rect.position.x + 12.0
+	var x1 := rect.end.x - 12.0
+	return x0 + (x1 - x0) * (float(k) + 0.5) / float(n)
+
+func _draw_beds(rect: Rect2, d: Dictionary, accent: Color) -> void:
+	var n := Crowd.beds_for(d)
+	var fy := rect.end.y - 8.0
+	var coffin := String(d.get("base", d.get("id", ""))) == "vampire_crypt"
+	for k in range(n):
+		var bx := _bed_x(rect, k, n)
+		var bed := Rect2(bx - 20.0, fy - 12.0, 40.0, 8.0)
+		if coffin:
+			var c := PackedVector2Array([Vector2(bx - 21, fy - 8), Vector2(bx - 15, fy - 14), Vector2(bx + 19, fy - 14), Vector2(bx + 21, fy - 8), Vector2(bx + 19, fy - 3), Vector2(bx - 15, fy - 3)])
+			draw_colored_polygon(c, Color("2a1210"))
+			draw_polyline(PackedVector2Array(Array(c) + [c[0]]), Color("0c0810"), 1.5)
+			draw_rect(Rect2(bx - 14.0, fy - 13.0, 32.0, 2.0), Color("8a1a24"))
+		else:
+			# legs, frame, mattress, pillow and a headboard on the left
+			draw_rect(Rect2(bed.position.x, fy - 4.0, 3.0, 4.0), Color("3a2414"))
+			draw_rect(Rect2(bed.end.x - 3.0, fy - 4.0, 3.0, 4.0), Color("3a2414"))
+			draw_rect(bed.grow(1.0), Color("0c0810"))
+			draw_rect(bed, Color("6a4428"))
+			draw_rect(Rect2(bed.position + Vector2(1, -3), Vector2(bed.size.x - 2.0, 4.0)), Color("e8e4f4"))
+			draw_rect(Rect2(bed.position + Vector2(2, -6), Vector2(9, 4)), Color("fff8ff"))
+			draw_rect(Rect2(bed.position.x - 3.0, fy - 22.0, 4.0, 18.0), Color("4a2e1c"))
+			draw_rect(Rect2(bed.position.x - 3.0, fy - 22.0, 4.0, 2.0), Color("8a5e3a"))
+			draw_rect(Rect2(bed.position.x + 12.0, bed.position.y - 2.0, bed.size.x - 13.0, 3.0), accent.darkened(0.2))
 
 ## A tenant asleep in bed, with Z z z drifting up.
 func _draw_sleeper(a: Dictionary, p: Vector2) -> void:
 	var seed := float(int(a["id"]))
-	var bed := Rect2(p + Vector2(-22, -12), Vector2(44, 12))
-	draw_rect(bed.grow(1.5), Color("0c0810"))
-	draw_rect(bed, Color("6a4428"))
-	draw_rect(Rect2(bed.position + Vector2(0, -10), Vector2(4, 22)), Color("4a2e1c"))
-	draw_rect(Rect2(bed.position + Vector2(bed.size.x - 4.0, -6), Vector2(4, 18)), Color("4a2e1c"))
-	draw_rect(Rect2(bed.position + Vector2(4, -4), Vector2(10, 5)), Color("f0ecf8"))
-	# the sleeper, lying down
-	draw_set_transform(p + Vector2(-14, -9), -PI * 0.5, Vector2.ONE)
-	Races.draw(self, String(a["race"]), Vector2.ZERO, 1.2, 0.0, 1.0, false, seed)
+	# lie on the mattress: head on the pillow (left), feet to the right
+	draw_set_transform(p + Vector2(15, -15), -PI * 0.5, Vector2.ONE)
+	Races.draw(self, String(a["race"]), Vector2.ZERO, 1.0, 0.0, 1.0, false, seed)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var bc = a.get("color", null)
-	var blanket: Color = (bc as Color).lightened(0.25) if bc is Color else Color("8a5ab0")
-	var breathe := sin(t * 2.0 + seed) * 0.8
-	draw_rect(Rect2(bed.position + Vector2(10, -5 - breathe), Vector2(30, 6 + breathe)), blanket)
-	draw_rect(Rect2(bed.position + Vector2(10, -5 - breathe), Vector2(30, 1)), blanket.lightened(0.3))
+	var blanket: Color = (bc as Color).lightened(0.3) if bc is Color else Color("8a5ab0")
+	var breathe := sin(t * 2.0 + seed) * 0.7
+	var bl := Rect2(p + Vector2(-6, -20 - breathe), Vector2(26, 9 + breathe))
+	draw_rect(bl.grow(1.0), Color("0c0810"))
+	draw_rect(bl, blanket)
+	draw_rect(Rect2(bl.position, Vector2(bl.size.x, 2.0)), blanket.lightened(0.3))
+	draw_rect(Rect2(bl.position + Vector2(0, 2), Vector2(3, bl.size.y - 2.0)), Color("f0ecf8"))
 	# Z z z
 	for i in range(3):
 		var ph := fmod(t * 0.45 + float(i) / 3.0 + seed * 0.13, 1.0)
@@ -1204,9 +1255,22 @@ func _draw_lift() -> void:
 		var a := crowd._agent_by_id(int(id))
 		if a.is_empty():
 			continue
-		var px := car.position.x + 9.0 + float(i % 4) * 8.0
-		Races.draw(self, String(a["race"]), Vector2(px, car.end.y - 4.0), 1.05, t, 1.0, false, float(int(a["id"])))
 		i += 1
+	var shown: Array = []
+	for id in riders:
+		var a2 := crowd._agent_by_id(int(id))
+		if not a2.is_empty():
+			shown.append(a2)
+	var front := mini(shown.size(), 4)
+	for j in range(shown.size()):
+		var ag: Dictionary = shown[j]
+		var back_row := j >= 4
+		var slots := front if not back_row else maxi(1, shown.size() - 4)
+		var idx := j if not back_row else j - 4
+		var px := car.position.x + 8.0 + (car.size.x - 16.0) * (float(idx) + 0.5) / float(maxi(slots, 1))
+		var py := car.end.y - 5.0 - (4.0 if back_row else 0.0)
+		var face := 1.0 if int(ag["id"]) % 2 == 0 else -1.0
+		Races.draw(self, String(ag["race"]), Vector2(px, py), 0.95 if back_row else 1.05, t, face, false, float(int(ag["id"])))
 	# doors slide open while stopped
 	var open := clampf(float(lift["door"]) / 0.3, 0.0, 1.0) if float(lift["door"]) > 0.0 else 0.0
 	var inner := car.grow(-4.0)
@@ -1225,7 +1289,7 @@ func _draw_lift() -> void:
 			var dr := Rect2(inner.position, Vector2(half, inner.size.y)) if side == 0 else Rect2(inner.end.x - half, inner.position.y, half, inner.size.y)
 			if dr.size.x < 1.0:
 				continue
-			draw_rect(dr, Color(door_c.r, door_c.g, door_c.b, 0.92))
+			draw_rect(dr, Color(door_c.r, door_c.g, door_c.b, 0.42))
 			draw_rect(Rect2(dr.position, Vector2(dr.size.x, 1.0)), trim)
 			if tier >= 3 and dr.size.x > 6.0:
 				draw_rect(Rect2(dr.position + Vector2(2, 6), Vector2(dr.size.x - 4.0, dr.size.y - 12.0)), trim.darkened(0.3), false, 1.0)

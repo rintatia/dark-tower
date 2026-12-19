@@ -156,7 +156,7 @@ static func _value(q: Dictionary, stat: String, target: float, text: String) -> 
 static func _reward(q: Dictionary, g: Node, mult: float) -> void:
 	var lvl: int = g.tower_level
 	q["gold"] = roundf((300.0 + (g.income_rate + g.rent_rate) * 45.0) * mult * (1.0 + 0.15 * float(lvl)))
-	q["xp"] = roundf(DarkContent.xp_needed(lvl) * 0.35 * mult)
+	q["xp"] = roundf(DarkContent.xp_needed(lvl) * 0.12 * mult)
 	q["shards"] = 1 if (hash(String(q["text"])) % 3 == 0) else 0
 
 static func done_line(q: Dictionary) -> String:
