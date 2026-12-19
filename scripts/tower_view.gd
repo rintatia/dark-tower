@@ -948,45 +948,127 @@ func _bed_x(rect: Rect2, k: int, n: int) -> float:
 	var x1 := rect.end.x - 12.0
 	return x0 + (x1 - x0) * (float(k) + 0.5) / float(n)
 
+## How tenants sleep depends on the kind of home.
+const SLEEP_STYLES := {
+	"cultist_cell": "straw", "witch_loft": "hammock", "vampire_crypt": "coffin",
+	"necro_study": "slab", "wraith_hall": "float", "lich_penthouse": "canopy",
+}
+
+static func sleep_style(d: Dictionary) -> String:
+	return String(SLEEP_STYLES.get(String(d.get("base", d.get("id", ""))), "bed"))
+
 func _draw_beds(rect: Rect2, d: Dictionary, accent: Color) -> void:
 	var n := Crowd.beds_for(d)
 	var fy := rect.end.y - 8.0
-	var coffin := String(d.get("base", d.get("id", ""))) == "vampire_crypt"
+	var style := sleep_style(d)
 	for k in range(n):
 		var bx := _bed_x(rect, k, n)
-		var bed := Rect2(bx - 20.0, fy - 12.0, 40.0, 8.0)
-		if coffin:
-			var c := PackedVector2Array([Vector2(bx - 21, fy - 8), Vector2(bx - 15, fy - 14), Vector2(bx + 19, fy - 14), Vector2(bx + 21, fy - 8), Vector2(bx + 19, fy - 3), Vector2(bx - 15, fy - 3)])
-			draw_colored_polygon(c, Color("2a1210"))
-			draw_polyline(PackedVector2Array(Array(c) + [c[0]]), Color("0c0810"), 1.5)
-			draw_rect(Rect2(bx - 14.0, fy - 13.0, 32.0, 2.0), Color("8a1a24"))
-		else:
-			# legs, frame, mattress, pillow and a headboard on the left
-			draw_rect(Rect2(bed.position.x, fy - 4.0, 3.0, 4.0), Color("3a2414"))
-			draw_rect(Rect2(bed.end.x - 3.0, fy - 4.0, 3.0, 4.0), Color("3a2414"))
-			draw_rect(bed.grow(1.0), Color("0c0810"))
-			draw_rect(bed, Color("6a4428"))
-			draw_rect(Rect2(bed.position + Vector2(1, -3), Vector2(bed.size.x - 2.0, 4.0)), Color("e8e4f4"))
-			draw_rect(Rect2(bed.position + Vector2(2, -6), Vector2(9, 4)), Color("fff8ff"))
-			draw_rect(Rect2(bed.position.x - 3.0, fy - 22.0, 4.0, 18.0), Color("4a2e1c"))
-			draw_rect(Rect2(bed.position.x - 3.0, fy - 22.0, 4.0, 2.0), Color("8a5e3a"))
-			draw_rect(Rect2(bed.position.x + 12.0, bed.position.y - 2.0, bed.size.x - 13.0, 3.0), accent.darkened(0.2))
+		match style:
+			"coffin":
+				# an upright coffin standing against the wall
+				var c := PackedVector2Array([Vector2(bx - 8, fy), Vector2(bx - 13, fy - 30), Vector2(bx - 8, fy - 44), Vector2(bx + 8, fy - 44), Vector2(bx + 13, fy - 30), Vector2(bx + 8, fy)])
+				draw_colored_polygon(c, Color("1a0a0c"))
+				draw_polyline(PackedVector2Array(Array(c) + [c[0]]), Color("0c0810"), 2.0)
+				var inner := PackedVector2Array([Vector2(bx - 6, fy - 2), Vector2(bx - 10, fy - 30), Vector2(bx - 6, fy - 41), Vector2(bx + 6, fy - 41), Vector2(bx + 10, fy - 30), Vector2(bx + 6, fy - 2)])
+				draw_colored_polygon(inner, Color("6a0a18"))
+			"hammock":
+				for px in [bx - 22.0, bx + 22.0]:
+					draw_rect(Rect2(px - 1.5, fy - 34.0, 3.0, 34.0), Color("4a2e1c"))
+					draw_rect(Rect2(px - 1.5, fy - 34.0, 3.0, 2.0), Color("8a5e3a"))
+			"slab":
+				draw_rect(Rect2(bx - 21.0, fy - 12.0, 42.0, 12.0).grow(1.0), Color("0c0810"))
+				draw_rect(Rect2(bx - 21.0, fy - 12.0, 42.0, 12.0), Color("5a566a"))
+				draw_rect(Rect2(bx - 21.0, fy - 12.0, 42.0, 2.0), Color("8a86a0"))
+				draw_rect(Rect2(bx - 4.0, fy - 8.0, 8.0, 4.0), Color("3a3648"))
+				DarkArt.glow(self, Vector2(bx, fy - 8.0), 22.0, Color("7affd0"), 0.25)
+			"float":
+				DarkArt.glow(self, Vector2(bx, fy - 26.0), 24.0, Color("b9d6ff"), 0.3)
+			"straw":
+				draw_rect(Rect2(bx - 20.0, fy - 6.0, 40.0, 6.0), Color("0c0810"))
+				draw_rect(Rect2(bx - 19.0, fy - 6.0, 38.0, 5.0), Color("c8a050"))
+				for sx in range(6):
+					draw_rect(Rect2(bx - 18.0 + float(sx) * 7.0, fy - 7.0, 1.0, 3.0), Color("e8c870"))
+				draw_rect(Rect2(bx - 18.0, fy - 9.0, 8.0, 3.0), Color("8a6a40"))
+			_:
+				_draw_plain_bed(bx, fy, accent, style == "canopy")
+
+func _draw_plain_bed(bx: float, fy: float, accent: Color, canopy: bool) -> void:
+	var bed := Rect2(bx - 20.0, fy - 12.0, 40.0, 8.0)
+	draw_rect(Rect2(bed.position.x, fy - 4.0, 3.0, 4.0), Color("3a2414"))
+	draw_rect(Rect2(bed.end.x - 3.0, fy - 4.0, 3.0, 4.0), Color("3a2414"))
+	draw_rect(bed.grow(1.0), Color("0c0810"))
+	draw_rect(bed, Color("6a4428"))
+	draw_rect(Rect2(bed.position + Vector2(1, -3), Vector2(bed.size.x - 2.0, 4.0)), Color("e8e4f4"))
+	draw_rect(Rect2(bed.position + Vector2(2, -6), Vector2(9, 4)), Color("fff8ff"))
+	draw_rect(Rect2(bed.position.x - 3.0, fy - 22.0, 4.0, 18.0), Color("4a2e1c"))
+	draw_rect(Rect2(bed.position.x - 3.0, fy - 22.0, 4.0, 2.0), Color("8a5e3a"))
+	draw_rect(Rect2(bed.position.x + 12.0, bed.position.y - 2.0, bed.size.x - 13.0, 3.0), accent.darkened(0.2))
+	if canopy:
+		for px in [bed.position.x - 2.0, bed.end.x]:
+			draw_rect(Rect2(px, fy - 44.0, 3.0, 40.0), Color("3a2a4a"))
+		draw_rect(Rect2(bed.position.x - 4.0, fy - 46.0, bed.size.x + 9.0, 4.0), Color("4a2a6a"))
+		var drape := accent.lerp(Color("6a3a9a"), 0.5)
+		draw_colored_polygon(PackedVector2Array([Vector2(bed.position.x - 2.0, fy - 42.0), Vector2(bed.position.x + 10.0, fy - 42.0), Vector2(bed.position.x, fy - 20.0)]), Color(drape.r, drape.g, drape.b, 0.85))
+		draw_colored_polygon(PackedVector2Array([Vector2(bed.end.x + 3.0, fy - 42.0), Vector2(bed.end.x - 9.0, fy - 42.0), Vector2(bed.end.x + 1.0, fy - 20.0)]), Color(drape.r, drape.g, drape.b, 0.85))
 
 ## A tenant asleep in bed, with Z z z drifting up.
 func _draw_sleeper(a: Dictionary, p: Vector2) -> void:
 	var seed := float(int(a["id"]))
-	# lie on the mattress: head on the pillow (left), feet to the right
-	draw_set_transform(p + Vector2(15, -15), -PI * 0.5, Vector2.ONE)
-	Races.draw(self, String(a["race"]), Vector2.ZERO, 1.0, 0.0, 1.0, false, seed)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var hk := String(a["home"])
+	var style := "bed"
+	if Game.rooms.has(hk):
+		style = sleep_style(Game.room_def(String(Game.rooms[hk]["id"])))
 	var bc = a.get("color", null)
 	var blanket: Color = (bc as Color).lightened(0.3) if bc is Color else Color("8a5ab0")
 	var breathe := sin(t * 2.0 + seed) * 0.7
-	var bl := Rect2(p + Vector2(-6, -20 - breathe), Vector2(26, 9 + breathe))
-	draw_rect(bl.grow(1.0), Color("0c0810"))
-	draw_rect(bl, blanket)
-	draw_rect(Rect2(bl.position, Vector2(bl.size.x, 2.0)), blanket.lightened(0.3))
-	draw_rect(Rect2(bl.position + Vector2(0, 2), Vector2(3, bl.size.y - 2.0)), Color("f0ecf8"))
+	match style:
+		"coffin":
+			# standing asleep inside the open coffin, lid swung aside
+			Races.draw(self, String(a["race"]), p + Vector2(0, -3), 1.15, 0.0, 1.0, false, seed)
+			var lid := PackedVector2Array([p + Vector2(10, -2), p + Vector2(16, -30), p + Vector2(12, -43), p + Vector2(20, -42), p + Vector2(23, -29), p + Vector2(17, -1)])
+			draw_colored_polygon(lid, Color("2a1012"))
+			draw_polyline(PackedVector2Array(Array(lid) + [lid[0]]), Color("0c0810"), 1.5)
+			draw_rect(Rect2(p + Vector2(16, -30), Vector2(2, 8)), Color("c8a040"))
+			draw_rect(Rect2(p + Vector2(14, -27), Vector2(6, 2)), Color("c8a040"))
+		"hammock":
+			var sw := sin(t * 1.2 + seed) * 2.5
+			var mid := p + Vector2(sw, -14.0)
+			draw_line(p + Vector2(-22, -32), mid + Vector2(-14, -2), Color("8a6a40"), 1.0)
+			draw_line(p + Vector2(22, -32), mid + Vector2(14, -2), Color("8a6a40"), 1.0)
+			draw_set_transform(mid + Vector2(14, -3), -PI * 0.5 + sw * 0.02, Vector2.ONE)
+			Races.draw(self, String(a["race"]), Vector2.ZERO, 0.95, 0.0, 1.0, false, seed)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			var cloth := PackedVector2Array([mid + Vector2(-16, -4), mid + Vector2(16, -4), mid + Vector2(10, 4), mid + Vector2(-10, 4)])
+			draw_colored_polygon(cloth, Color("4a8a5a"))
+			draw_polyline(PackedVector2Array(Array(cloth) + [cloth[0]]), Color("0c0810"), 1.0)
+		"float":
+			var bob := sin(t * 1.5 + seed) * 3.0
+			draw_set_transform(p + Vector2(15, -26 + bob), -PI * 0.5, Vector2.ONE)
+			Races.draw(self, String(a["race"]), Vector2.ZERO, 1.0, 0.0, 1.0, false, seed)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"slab", "straw":
+			var lift := 3.0 if style == "slab" else 9.0
+			draw_set_transform(p + Vector2(15, -15 + lift), -PI * 0.5, Vector2.ONE)
+			Races.draw(self, String(a["race"]), Vector2.ZERO, 1.0, 0.0, 1.0, false, seed)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			if style == "straw":
+				var bl2 := Rect2(p + Vector2(-4, -12 - breathe), Vector2(22, 7 + breathe))
+				draw_rect(bl2.grow(1.0), Color("0c0810"))
+				draw_rect(bl2, Color("8a6a4a"))
+		_:
+			# bed or canopy bed: head on the pillow, under the blanket
+			draw_set_transform(p + Vector2(15, -15), -PI * 0.5, Vector2.ONE)
+			Races.draw(self, String(a["race"]), Vector2.ZERO, 1.0, 0.0, 1.0, false, seed)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			var bl := Rect2(p + Vector2(-6, -20 - breathe), Vector2(26, 9 + breathe))
+			draw_rect(bl.grow(1.0), Color("0c0810"))
+			draw_rect(bl, blanket)
+			draw_rect(Rect2(bl.position, Vector2(bl.size.x, 2.0)), blanket.lightened(0.3))
+			draw_rect(Rect2(bl.position + Vector2(0, 2), Vector2(3, bl.size.y - 2.0)), Color("f0ecf8"))
+	if style == "coffin":
+		p = p + Vector2(4, -26)
+	elif style == "float":
+		p = p + Vector2(0, -12)
 	# Z z z
 	for i in range(3):
 		var ph := fmod(t * 0.45 + float(i) / 3.0 + seed * 0.13, 1.0)
