@@ -67,7 +67,12 @@ for hook in ['AUTOSAVE_INTERVAL_SECONDS := 30.0', 'NOTIFICATION_APPLICATION_PAUS
     check(hook in game, f'Game logic hook missing: {hook}')
 
 assets = [p for p in ROOT.rglob('*') if p.suffix.lower() in ('.png', '.jpg', '.ogg', '.wav', '.mp3') and 'screenshots' not in p.parts and '.godot' not in p.parts]
-check(not assets, f'Binary assets found outside screenshots (all art must be procedural): {assets}')
+# generated art is allowed when it is reproducible from a generator script in tools/
+generated = [p for p in assets if p.parts[-3:-1] in (('art', 'bg'), ('art', 'music'))]
+check((ROOT / 'tools' / 'gen_backgrounds.py').exists(), 'art/bg needs tools/gen_backgrounds.py')
+check((ROOT / 'tools' / 'gen_music.py').exists(), 'art/music needs tools/gen_music.py')
+assets = [p for p in assets if p not in generated]
+check(not assets, f'Binary assets found outside screenshots and generated art: {assets}')
 
 if errors:
     print('STATIC AUDIT: FAIL')

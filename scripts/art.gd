@@ -19,9 +19,8 @@ static func flicker(t: float, seed: float) -> float:
 	return 0.75 + 0.25 * sin(t * 9.0 + seed * 13.1) * sin(t * 5.3 + seed * 3.7)
 
 static func glow(ci: CanvasItem, p: Vector2, r: float, col: Color, strength: float = 0.35) -> void:
-	for i in range(4):
-		var k := 1.0 - float(i) / 4.0
-		ci.draw_circle(p, r * (0.4 + 0.6 * k + float(i) * 0.25), Color(col.r, col.g, col.b, strength * 0.25 * k))
+	ci.draw_circle(p, r * 1.15, Color(col.r, col.g, col.b, strength * 0.16))
+	ci.draw_circle(p, r * 0.6, Color(col.r, col.g, col.b, strength * 0.22))
 
 static func flame(ci: CanvasItem, p: Vector2, s: float, t: float, seed: float, col: Color = FLAME) -> void:
 	var f := flicker(t, seed)

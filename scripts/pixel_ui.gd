@@ -263,6 +263,25 @@ static func touch_scroll(node: Node) -> void:
 				ctl.mouse_filter = Control.MOUSE_FILTER_PASS
 		touch_scroll(c)
 
+## Screen cut-outs (camera hole, notch) and gesture bar, in this viewport's
+## units: Vector2(top, bottom). On phones we keep at least a small margin.
+static func safe_insets(node: Node) -> Vector2:
+	var vis := node.get_viewport().get_visible_rect().size
+	var win := Vector2(DisplayServer.window_get_size())
+	if win.y <= 0.0:
+		return Vector2.ZERO
+	var k := vis.y / win.y
+	var safe := Rect2(DisplayServer.get_display_safe_area())
+	var top := maxf(0.0, safe.position.y) * k
+	var bottom := maxf(0.0, win.y - safe.end.y) * k
+	if safe.size.y <= 0.0:
+		top = 0.0
+		bottom = 0.0
+	if OS.has_feature("mobile"):
+		top = maxf(top, 34.0)
+		bottom = maxf(bottom, 6.0)
+	return Vector2(top, bottom)
+
 static var _tex_cache: Dictionary = {}
 
 ## Bitmap icon baked into a texture (for Buttons and TextureRects).

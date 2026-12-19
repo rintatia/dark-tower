@@ -175,7 +175,9 @@ func _draw() -> void:
 					break
 				idx += 1
 			var c := Vector2((tl.x + br.x) * 0.5, (tl.y + br.y) * 0.5)
-			_txt(c + Vector2(-100, 0), "WAITING FOR GARGOYLES" if waiting else "%d%%" % int(prog * 100.0), 16 if near else 12, Color("e8d8ff"), bold, HORIZONTAL_ALIGNMENT_CENTER, 200.0)
+			var rw := br.x - tl.x
+			var wait_txt := "WAITING FOR GARGOYLES" if rw > 200.0 else "WAITING"
+			_txt(c + Vector2(-rw * 0.5, 0), wait_txt if waiting else "%d%%" % int(prog * 100.0), 16 if near and rw > 120.0 else 12, Color("e8d8ff"), bold, HORIZONTAL_ALIGNMENT_CENTER, rw)
 			continue
 		if String(r["em"]) != "":
 			var pulse := 0.5 + 0.5 * sin(t * 8.0)
@@ -185,6 +187,16 @@ func _draw() -> void:
 			bx -= _badge(Vector2(bx, by), "+" + _fmt(inc), Color("ffd84a"), Color(0.1, 0.06, 0.12, 0.88), bsz, "coin") + 4.0
 		var cat := String(d["cat"])
 		if cat == "dwelling":
+			var lease := Game.lease_of(r)
+			if lease.is_empty():
+				var listed := bool(r.get("listed", false))
+				var napp := (r.get("apps", []) as Array).size() if r.get("apps", []) is Array else 0
+				var vt := ("%d WANT IT" % napp) if napp > 0 else ("FOR RENT" if listed else "VACANT")
+				bx -= _badge(Vector2(bx, by), vt, Color.WHITE, Color(0.1, 0.45, 0.4, 0.92) if napp > 0 else Color(0.25, 0.2, 0.35, 0.92), bsz) + 4.0
+				continue
+			if int(lease["late"]) > 0:
+				var pl := 0.5 + 0.5 * sin(t * 6.0)
+				bx -= _badge(Vector2(bx, by), "UNPAID", Color.WHITE, Color(0.75, 0.1 + 0.1 * pl, 0.15, 0.95), bsz) + 4.0
 			var happy := float(r["happy"])
 			var hc := Color("80e090") if happy >= 60.0 else (Color("e0c050") if happy >= 35.0 else Color("ff6060"))
 			bx -= _badge(Vector2(bx, by), "%d" % int(float(d.get("residents", 0)) * (1.0 + 0.5 * float(int(r["lvl"]) - 1))), hc, Color(0.1, 0.06, 0.12, 0.88), bsz, "person") + 4.0
@@ -213,14 +225,15 @@ func _draw() -> void:
 	if not Game.floor_job_active("crypt"):
 		_plus(down, Color("7a40c0"), Color("c090ff"), "%s" % _fmt(float(Game.crypt_cost())))
 
-func _plus(c: Vector2, col: Color, light: Color, label: String) -> void:
-	if c.y < 160.0 or c.y > size.y - 170.0:
+func _plus(c: Vector2, col: Color, light: Color, _label: String) -> void:
+	# small, label-free, and sized with the pinch zoom
+	var k := clampf(tower.view_scale(), 0.35, 1.6)
+	if c.y < 150.0 or c.y > size.y - 110.0:
 		return
-	var r := 24.0 + sin(t * 3.0) * 1.5
-	draw_circle(c, r + 3.0, Color("0c0810"))
+	var r := (13.0 + sin(t * 3.0) * 0.8) * k
+	draw_circle(c, r + 2.0 * k, Color("0c0810"))
 	draw_circle(c, r, col)
-	draw_circle(c + Vector2(-3, -3), r - 6.0, light.darkened(0.1))
-	draw_circle(c, r - 7.0, col)
-	draw_rect(Rect2(c + Vector2(-12, -3.5), Vector2(24, 7)), Color.WHITE)
-	draw_rect(Rect2(c + Vector2(-3.5, -12), Vector2(7, 24)), Color.WHITE)
-	_txt(Vector2(c.x - 60.0, c.y + r + 20.0), label, 15, Color("ffd84a"), bold, HORIZONTAL_ALIGNMENT_CENTER, 120.0)
+	draw_circle(c + Vector2(-1.5, -1.5) * k, r - 3.5 * k, light.darkened(0.1))
+	draw_circle(c, r - 4.0 * k, col)
+	draw_rect(Rect2(c + Vector2(-6.5, -2) * k, Vector2(13, 4) * k), Color.WHITE)
+	draw_rect(Rect2(c + Vector2(-2, -6.5) * k, Vector2(4, 13) * k), Color.WHITE)

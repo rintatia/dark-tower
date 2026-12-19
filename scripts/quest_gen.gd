@@ -101,7 +101,7 @@ static func generate(g: Node, rng: RandomNumberGenerator, avoid: Array) -> Dicti
 			_value(q, "residents", r, "House %d residents" % r)
 			q["flavor"] = "More souls, more coin, more company in the dark."
 		"income":
-			var inc: float = maxf(g.income_rate * 1.3, 5.0 * scale)
+			var inc: float = maxf((g.income_rate + g.rent_rate) * 1.3, 5.0 * scale)
 			inc = ceilf(inc)
 			_value(q, "income", inc, "Earn %d gold/sec" % int(inc))
 			q["flavor"] = "Gold flows like blood. Make it flow faster."
@@ -155,7 +155,7 @@ static func _value(q: Dictionary, stat: String, target: float, text: String) -> 
 
 static func _reward(q: Dictionary, g: Node, mult: float) -> void:
 	var lvl: int = g.tower_level
-	q["gold"] = roundf((300.0 + g.income_rate * 45.0) * mult * (1.0 + 0.15 * float(lvl)))
+	q["gold"] = roundf((300.0 + (g.income_rate + g.rent_rate) * 45.0) * mult * (1.0 + 0.15 * float(lvl)))
 	q["xp"] = roundf(DarkContent.xp_needed(lvl) * 0.35 * mult)
 	q["shards"] = 1 if (hash(String(q["text"])) % 3 == 0) else 0
 

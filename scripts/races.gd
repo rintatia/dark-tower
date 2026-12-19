@@ -215,7 +215,7 @@ static func draw(ci: CanvasItem, id: String, p: Vector2, s: float, t: float, fac
 	var skin := Color(String(r["skin"]))
 	var cloth := Color(String(r["cloth"]))
 	var hair := Color(String(r.get("hair", r["skin"])))
-	var f := facing
+	var f := 1.0 if facing >= 0.0 else -1.0
 	var step := sin(t * 10.0 + seed) * 2.0 if walking else 0.0
 	var k := s
 	if bool(r.get("fly", false)):
@@ -234,7 +234,7 @@ static func draw(ci: CanvasItem, id: String, p: Vector2, s: float, t: float, fac
 		"wisp":
 			var c := p + Vector2(0, -12) * s
 			DarkArt.glow(ci, c, 10.0 * s, skin, 0.6)
-			ci.draw_circle(c, 3.0 * s, Color.WHITE)
+			_c(ci, c, 3.0 * s, Color.WHITE)
 			return
 		"dragon":
 			_dragon(ci, p, s, t, skin, cloth, f, seed)
@@ -260,7 +260,7 @@ static func draw(ci: CanvasItem, id: String, p: Vector2, s: float, t: float, fac
 		"batling":
 			_shadow(ci, p, s * 0.6, true)
 			DarkArt.bat(ci, p + Vector2(0, -14) * s, s * 1.4, t + seed)
-			ci.draw_circle(p + Vector2(1.5 * f, -15) * s, 0.8 * s, cloth)
+			_c(ci, p + Vector2(1.5 * f, -15) * s, 0.8 * s, cloth)
 			return
 	if bool(r.get("big", false)):
 		k = s * 1.3
@@ -278,12 +278,12 @@ static func draw(ci: CanvasItem, id: String, p: Vector2, s: float, t: float, fac
 		var tail_c := skin.darkened(0.15)
 		for i in range(5):
 			var w := 5.0 - float(i) * 0.7
-			ci.draw_circle(p + Vector2((-float(i) * 3.0 - sin(t * 3.0 + float(i)) * 1.5) * f, -3.0 - float(i) * 0.4) * k, (w + 0.8) * k, ol)
+			_c(ci, p + Vector2((-float(i) * 3.0 - sin(t * 3.0 + float(i)) * 1.5) * f, -3.0 - float(i) * 0.4) * k, (w + 0.8) * k, ol)
 		for i in range(5):
 			var w := 5.0 - float(i) * 0.7
 			var tcp := p + Vector2((-float(i) * 3.0 - sin(t * 3.0 + float(i)) * 1.5) * f, -3.0 - float(i) * 0.4) * k
-			ci.draw_circle(tcp, w * k, tail_c)
-			ci.draw_circle(tcp + Vector2(-0.8, -1.2) * k, w * 0.45 * k, tail_c.lightened(0.15))
+			_c(ci, tcp, w * k, tail_c)
+			_c(ci, tcp + Vector2(-0.8, -1.2) * k, w * 0.45 * k, tail_c.lightened(0.15))
 		ci.draw_rect(Rect2(p + Vector2(-3, -10) * k, Vector2(6, 8) * k), tail_c)
 	elif bool(r.get("goat_legs", false)):
 		for sx in [-1.0, 1.0]:
@@ -337,8 +337,8 @@ static func draw(ci: CanvasItem, id: String, p: Vector2, s: float, t: float, fac
 			ci.draw_line(p + Vector2(-3, -12) * k, p + Vector2(1, -16) * k, cloth.darkened(0.4), 1.0 * k)
 			ci.draw_rect(Rect2(p + Vector2(1, -8) * k, Vector2(2, 2) * k), cloth.lightened(0.2))
 		if bool(r.get("leaves", false)):
-			ci.draw_circle(p + Vector2(-3, -14) * k, 1.5 * k, Color("8ad060"))
-			ci.draw_circle(p + Vector2(3, -11) * k, 1.5 * k, Color("5aa040"))
+			_c(ci, p + Vector2(-3, -14) * k, 1.5 * k, Color("8ad060"))
+			_c(ci, p + Vector2(3, -11) * k, 1.5 * k, Color("5aa040"))
 	# arm and hand
 	var swing := -step * 0.8
 	var shoulder := p + Vector2(2 * f, -17) * k
@@ -346,8 +346,8 @@ static func draw(ci: CanvasItem, id: String, p: Vector2, s: float, t: float, fac
 	var sleeve := cloth.darkened(0.1) if body != "skeleton" else skin
 	ci.draw_line(shoulder, hand, ol, 3.0 * k)
 	ci.draw_line(shoulder, hand, sleeve, 1.8 * k)
-	ci.draw_circle(hand, 1.3 * k, ol)
-	ci.draw_circle(hand, 0.9 * k, skin)
+	_c(ci, hand, 1.3 * k, ol)
+	_c(ci, hand, 0.9 * k, skin)
 	# head
 	var head := p + Vector2(0, -24.5) * k
 	var hr := 4.8 if body != "large" else 4.2
@@ -355,16 +355,16 @@ static func draw(ci: CanvasItem, id: String, p: Vector2, s: float, t: float, fac
 		# carries a glowing head under the arm
 		ci.draw_rect(Rect2(p + Vector2(-2.5, -22) * k, Vector2(5, 2) * k), cloth.lightened(0.2))
 		var hh := hand + Vector2(1.5 * f, -2) * k
-		ci.draw_circle(hh, 3.4 * k, ol)
-		ci.draw_circle(hh, 2.7 * k, Color("c8c0b0"))
-		ci.draw_circle(hh + Vector2(0.8 * f, -0.4) * k, 0.7 * k, Color(String(r.get("glow", "7affd0"))))
+		_c(ci, hh, 3.4 * k, ol)
+		_c(ci, hh, 2.7 * k, Color("c8c0b0"))
+		_c(ci, hh + Vector2(0.8 * f, -0.4) * k, 0.7 * k, Color(String(r.get("glow", "7affd0"))))
 		_held(ci, r, hand, k, t, f, seed)
 		_wings_front(ci, r, p, k, t, f)
 		return
 	if bool(r.get("pumpkin", false)):
-		ci.draw_circle(head, (hr + 1.9) * k, ol)
-		ci.draw_circle(head, (hr + 1.1) * k, Color("e07a18"))
-		ci.draw_circle(head + Vector2(-1.6, -1.2) * k, (hr * 0.45) * k, Color("f8a040"))
+		_c(ci, head, (hr + 1.9) * k, ol)
+		_c(ci, head, (hr + 1.1) * k, Color("e07a18"))
+		_c(ci, head + Vector2(-1.6, -1.2) * k, (hr * 0.45) * k, Color("f8a040"))
 		ci.draw_line(head + Vector2(-2.2, -hr) * k, head + Vector2(-2.2, hr) * k, Color("a04a0a"), 0.8 * k)
 		ci.draw_line(head + Vector2(2.2, -hr) * k, head + Vector2(2.2, hr) * k, Color("a04a0a"), 0.8 * k)
 		ci.draw_rect(Rect2(head + Vector2(-0.8, -hr - 2.6) * k, Vector2(1.6, 2.2) * k), Color("3a6a2a"))
@@ -373,29 +373,29 @@ static func draw(ci: CanvasItem, id: String, p: Vector2, s: float, t: float, fac
 		ci.draw_colored_polygon(PackedVector2Array([head + Vector2(1.2 + f, -1.6) * k, head + Vector2(2.8 + f, -0.2) * k, head + Vector2(1.2 + f, 0) * k]), glow_c)
 		ci.draw_line(head + Vector2(-2.5, 2.2) * k, head + Vector2(2.5, 2.2) * k, glow_c, 0.9 * k)
 	elif body == "skeleton":
-		ci.draw_circle(head, (hr + 0.9) * k, ol)
-		ci.draw_circle(head, hr * k, skin)
-		ci.draw_circle(head + Vector2(-1.2, -1.4) * k, hr * 0.45 * k, skin.lightened(0.15))
+		_c(ci, head, (hr + 0.9) * k, ol)
+		_c(ci, head, hr * k, skin)
+		_c(ci, head + Vector2(-1.2, -1.4) * k, hr * 0.45 * k, skin.lightened(0.15))
 		ci.draw_rect(Rect2(head + Vector2(-2.0, 2.6) * k, Vector2(4.0, 2.2) * k), skin.darkened(0.1))
 		var se := Color(String(r.get("eyes", "000000")))
-		ci.draw_circle(head + Vector2(1.5 * f - 1.4, -0.3) * k, 1.2 * k, Color("120a14"))
-		ci.draw_circle(head + Vector2(1.5 * f + 1.4, -0.3) * k, 1.2 * k, Color("120a14"))
+		_c(ci, head + Vector2(1.5 * f - 1.4, -0.3) * k, 1.2 * k, Color("120a14"))
+		_c(ci, head + Vector2(1.5 * f + 1.4, -0.3) * k, 1.2 * k, Color("120a14"))
 		if r.has("eyes"):
-			ci.draw_circle(head + Vector2(1.5 * f - 1.4, -0.3) * k, 0.55 * k, se)
-			ci.draw_circle(head + Vector2(1.5 * f + 1.4, -0.3) * k, 0.55 * k, se)
+			_c(ci, head + Vector2(1.5 * f - 1.4, -0.3) * k, 0.55 * k, se)
+			_c(ci, head + Vector2(1.5 * f + 1.4, -0.3) * k, 0.55 * k, se)
 	else:
 		var has_hair := r.has("hair") and not (String(r.get("hat", "")) in ["helmet", "great_helm", "hood", "mushroom"])
 		if has_hair:
-			ci.draw_circle(head + Vector2(-0.9 * f, -0.9) * k, (hr + 1.7) * k, ol)
-		ci.draw_circle(head, (hr + 0.9) * k, ol)
+			_c(ci, head + Vector2(-0.9 * f, -0.9) * k, (hr + 1.7) * k, ol)
+		_c(ci, head, (hr + 0.9) * k, ol)
 		if has_hair:
-			ci.draw_circle(head + Vector2(-0.9 * f, -0.9) * k, (hr + 0.9) * k, hair)
+			_c(ci, head + Vector2(-0.9 * f, -0.9) * k, (hr + 0.9) * k, hair)
 			# long hair falling behind for some folk
 			if id in ["elf", "high_elf", "dark_elf", "succubus", "siren", "banshee", "kitsune", "priestess", "frost_witch", "necro_mistress", "valkyrie", "catfolk", "foxkin", "dryad", "witch"]:
 				ci.draw_rect(Rect2(head + Vector2(-hr - 0.4 - 1.2 * f, -1) * k, Vector2(2.4, 9) * k), hair)
 				ci.draw_rect(Rect2(head + Vector2(hr - 2.0 - 1.2 * f, -1) * k, Vector2(2.4, 8) * k), hair.darkened(0.15))
-		ci.draw_circle(head, hr * k, skin)
-		ci.draw_circle(head + Vector2(-1.3, -1.4) * k, hr * 0.42 * k, skin.lightened(0.12))
+		_c(ci, head, hr * k, skin)
+		_c(ci, head + Vector2(-1.3, -1.4) * k, hr * 0.42 * k, skin.lightened(0.12))
 		if has_hair:
 			# fringe
 			ci.draw_colored_polygon(PackedVector2Array([head + Vector2(-hr, -0.6) * k, head + Vector2(-hr * 0.6, -hr) * k, head + Vector2(hr * 0.7, -hr * 0.95) * k, head + Vector2(hr, -0.8) * k, head + Vector2(hr * 0.2 + f, -2.4) * k, head + Vector2(-1.0, -1.6) * k]), hair)
@@ -407,13 +407,13 @@ static func draw(ci: CanvasItem, id: String, p: Vector2, s: float, t: float, fac
 			ci.draw_rect(Rect2(sn.position + Vector2((sn.size.x - 1.2 * k) if f > 0 else 0.0, 0.2 * k), Vector2(1.2, 1.0) * k), Color("1a1010"))
 		if bool(r.get("beak", false)):
 			ci.draw_colored_polygon(PackedVector2Array([head + Vector2(1.5 * f, -0.5) * k, head + Vector2(9 * f, 2.5) * k, head + Vector2(1.5 * f, 2.8) * k]), Color("e8dcc0"))
-			ci.draw_circle(head + Vector2(1.6 * f, -1.2) * k, 1.3 * k, Color("2a2a30"))
-			ci.draw_circle(head + Vector2(1.6 * f, -1.2) * k, 0.7 * k, Color("ffd040"))
+			_c(ci, head + Vector2(1.6 * f, -1.2) * k, 1.3 * k, Color("2a2a30"))
+			_c(ci, head + Vector2(1.6 * f, -1.2) * k, 0.7 * k, Color("ffd040"))
 		else:
 			var eye := Color(String(r.get("eyes", "2a1a30")))
 			if bool(r.get("cyclops", false)):
-				ci.draw_circle(head + Vector2(1.2 * f, -0.6) * k, 1.8 * k, Color.WHITE)
-				ci.draw_circle(head + Vector2(1.6 * f, -0.6) * k, 0.9 * k, Color.BLACK)
+				_c(ci, head + Vector2(1.2 * f, -0.6) * k, 1.8 * k, Color.WHITE)
+				_c(ci, head + Vector2(1.6 * f, -0.6) * k, 0.9 * k, Color.BLACK)
 			else:
 				for ex in [2.3, 0.0]:
 					var ep := head + Vector2(ex * f, -0.2) * k
@@ -425,10 +425,10 @@ static func draw(ci: CanvasItem, id: String, p: Vector2, s: float, t: float, fac
 					ci.draw_rect(Rect2(head + Vector2(2.6 + 1.0 * f, 1.4) * k, Vector2(1.2, 0.7) * k), Color(1.0, 0.5, 0.55, 0.55))
 			if bool(r.get("goggles", false)):
 				ci.draw_line(head + Vector2(-hr, -2.2) * k, head + Vector2(hr, -2.2) * k, Color("3a2a1a"), 1.0 * k)
-				ci.draw_circle(head + Vector2(0.4 * f, -2.6) * k, 1.3 * k, Color("c8a040"))
-				ci.draw_circle(head + Vector2(2.6 * f, -2.6) * k, 1.3 * k, Color("c8a040"))
-				ci.draw_circle(head + Vector2(0.4 * f, -2.6) * k, 0.7 * k, Color("8ad0ff"))
-				ci.draw_circle(head + Vector2(2.6 * f, -2.6) * k, 0.7 * k, Color("8ad0ff"))
+				_c(ci, head + Vector2(0.4 * f, -2.6) * k, 1.3 * k, Color("c8a040"))
+				_c(ci, head + Vector2(2.6 * f, -2.6) * k, 1.3 * k, Color("c8a040"))
+				_c(ci, head + Vector2(0.4 * f, -2.6) * k, 0.7 * k, Color("8ad0ff"))
+				_c(ci, head + Vector2(2.6 * f, -2.6) * k, 0.7 * k, Color("8ad0ff"))
 		if bool(r.get("tusks", false)):
 			ci.draw_line(head + Vector2(1.5 * f, 2.4) * k, head + Vector2(1.8 * f, 0.8) * k, Color.WHITE, 0.9 * k)
 		if r.has("beard"):
@@ -463,9 +463,9 @@ static func draw(ci: CanvasItem, id: String, p: Vector2, s: float, t: float, fac
 				ci.draw_line(b0 + Vector2(0, -1) * k, bt + Vector2(0, 1) * k, Color(1.0, 0.7, 0.8), 1.0 * k)
 		"round":
 			for sx in [-1.0, 1.0]:
-				ci.draw_circle(head + Vector2(sx * 3.8, -3.6) * k, 2.4 * k, OUTLINE)
-				ci.draw_circle(head + Vector2(sx * 3.8, -3.6) * k, 1.8 * k, skin)
-				ci.draw_circle(head + Vector2(sx * 3.8, -3.6) * k, 1.0 * k, Color(1.0, 0.65, 0.7))
+				_c(ci, head + Vector2(sx * 3.8, -3.6) * k, 2.4 * k, OUTLINE)
+				_c(ci, head + Vector2(sx * 3.8, -3.6) * k, 1.8 * k, skin)
+				_c(ci, head + Vector2(sx * 3.8, -3.6) * k, 1.0 * k, Color(1.0, 0.65, 0.7))
 	if bool(r.get("antlers", false)):
 		for sx in [-1.0, 1.0]:
 			var a0 := head + Vector2(sx * 2.5, -4) * k
@@ -476,7 +476,7 @@ static func draw(ci: CanvasItem, id: String, p: Vector2, s: float, t: float, fac
 		for sx in [-1.0, 1.0]:
 			var n0 := head + Vector2(sx * 1.5, -4.5) * k
 			ci.draw_line(n0, n0 + Vector2(sx * 3.0, -5.0) * k, Color("6a5a4a"), 0.8 * k)
-			ci.draw_circle(n0 + Vector2(sx * 3.0, -5.0) * k, 1.0 * k, Color("f0e0c0"))
+			_c(ci, n0 + Vector2(sx * 3.0, -5.0) * k, 1.0 * k, Color("f0e0c0"))
 	# horns
 	match String(r.get("horns", "")):
 		"curl", "back":
@@ -500,7 +500,7 @@ static func draw(ci: CanvasItem, id: String, p: Vector2, s: float, t: float, fac
 		ci.draw_colored_polygon(sh, Color("d02030"))
 		ci.draw_colored_polygon(droop, Color("b01828"))
 		ci.draw_rect(Rect2(head + Vector2(-hr - 0.4, -3.6) * k, Vector2(hr * 2.0 + 0.8, 1.8) * k), Color("f4f8ff"))
-		ci.draw_circle(head + Vector2(-5.0 * f, -hr - 3.0) * k, 1.3 * k, Color("f4f8ff"))
+		_c(ci, head + Vector2(-5.0 * f, -hr - 3.0) * k, 1.3 * k, Color("f4f8ff"))
 	if bool(r.get("halo", false)):
 		var hc := Color("ffe080") if id != "fallen_angel" else Color("6a6a6a")
 		ci.draw_arc(head + Vector2(0, -9) * k, 3.5 * k, 0, TAU if id != "fallen_angel" else PI * 1.4, 10, hc, 1.0 * k)
@@ -510,6 +510,13 @@ static func draw(ci: CanvasItem, id: String, p: Vector2, s: float, t: float, fac
 	_wings_front(ci, r, p, k, t, f)
 
 const OUTLINE := Color(0.05, 0.03, 0.09, 1.0)
+
+## Tiny circles are drawn as pixel squares (cheap and crisp at this size).
+static func _c(ci: CanvasItem, p: Vector2, r: float, col: Color) -> void:
+	if r <= 2.2:
+		ci.draw_rect(Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), col)
+	else:
+		ci.draw_circle(p, r, col)
 
 static func _grow(pts: PackedVector2Array, d: float) -> PackedVector2Array:
 	var c := Vector2.ZERO
@@ -551,7 +558,7 @@ static func _tail(ci: CanvasItem, r: Dictionary, p: Vector2, k: float, t: float,
 			ci.draw_line(tp, mid, tc, w * k)
 			ci.draw_line(mid, tip, tc, w * k)
 			if kind == "fox":
-				ci.draw_circle(tip, 1.6 * k, Color("f8f4f0"))
+				_c(ci, tip, 1.6 * k, Color("f8f4f0"))
 		"rat":
 			ci.draw_line(tp, tp + Vector2(-5 * f, 1) * k, Color("d89a9a"), 0.9 * k)
 			ci.draw_line(tp + Vector2(-5 * f, 1) * k, tp + Vector2(-9 * f, -2 + wag) * k, Color("d89a9a"), 0.8 * k)
@@ -578,8 +585,8 @@ static func _hat(ci: CanvasItem, r: Dictionary, head: Vector2, hr: float, k: flo
 			var wc := PackedVector2Array([head + Vector2(-5, -3) * k, head + Vector2(-1 * f, -15) * k, head + Vector2(5, -3) * k])
 			ci.draw_colored_polygon(_grow(wc, 0.8 * k), OUTLINE)
 			ci.draw_colored_polygon(wc, cloth)
-			ci.draw_circle(head + Vector2(0, -7) * k, 0.9 * k, Color("ffd84a"))
-			ci.draw_circle(head + Vector2(1.5, -10) * k, 0.6 * k, Color("ffd84a"))
+			_c(ci, head + Vector2(0, -7) * k, 0.9 * k, Color("ffd84a"))
+			_c(ci, head + Vector2(1.5, -10) * k, 0.6 * k, Color("ffd84a"))
 		"pointy_red":
 			var pc := PackedVector2Array([head + Vector2(-4.8, -2) * k, head + Vector2(-1 * f, -13) * k, head + Vector2(4.8, -2) * k])
 			ci.draw_colored_polygon(_grow(pc, 0.8 * k), OUTLINE)
@@ -610,12 +617,12 @@ static func _hat(ci: CanvasItem, r: Dictionary, head: Vector2, hr: float, k: flo
 				for i in range(3):
 					ci.draw_colored_polygon(PackedVector2Array([head + Vector2(-3.5 + i * 2.8, -5.5) * k, head + Vector2(-2.6 + i * 2.8, -8.5) * k, head + Vector2(-1.8 + i * 2.8, -5.5) * k]), gc)
 			elif hat == "circlet":
-				ci.draw_circle(head + Vector2(0, -5) * k, 0.9 * k, Color("8ad0ff"))
+				_c(ci, head + Vector2(0, -5) * k, 0.9 * k, Color("8ad0ff"))
 			else:
 				for sx in [-1.0, 1.0]:
 					var sk := head + Vector2(sx * 4.2, -6.5) * k
-					ci.draw_circle(sk, 1.9 * k, OUTLINE)
-					ci.draw_circle(sk, 1.4 * k, Color("e8dcc0"))
+					_c(ci, sk, 1.9 * k, OUTLINE)
+					_c(ci, sk, 1.4 * k, Color("e8dcc0"))
 					ci.draw_rect(Rect2(sk + Vector2(-0.8, -0.4) * k, Vector2(0.6, 0.6) * k), Color("1a1020"))
 					ci.draw_rect(Rect2(sk + Vector2(0.2, -0.4) * k, Vector2(0.6, 0.6) * k), Color("1a1020"))
 		"feather_cap":
@@ -633,7 +640,7 @@ static func _hat(ci: CanvasItem, r: Dictionary, head: Vector2, hr: float, k: flo
 			ci.draw_colored_polygon(_grow(cap, 0.8 * k), OUTLINE)
 			ci.draw_colored_polygon(cap, cap_c)
 			for d in [Vector2(-4, -5), Vector2(1, -7), Vector2(4.5, -4)]:
-				ci.draw_circle(head + d * k, 1.0 * k, Color("f0e8ff"))
+				_c(ci, head + d * k, 1.0 * k, Color("f0e8ff"))
 			DarkArt.glow(ci, head + Vector2(0, -5) * k, 8.0 * k, Color("c080ff"), 0.3)
 
 ## Items carried in the hand.
@@ -655,8 +662,8 @@ static func _held(ci: CanvasItem, r: Dictionary, hand: Vector2, k: float, t: flo
 			ci.draw_line(hand + Vector2(-0.5 * f, 6) * k, top2, Color("6a4a2a"), 1.1 * k)
 			var gc := Color(String(r.get("glow", "c080ff")))
 			DarkArt.glow(ci, top2, 6.0 * k, gc, 0.5)
-			ci.draw_circle(top2, 1.6 * k, gc)
-			ci.draw_circle(top2 + Vector2(-0.5, -0.5) * k, 0.6 * k, Color.WHITE)
+			_c(ci, top2, 1.6 * k, gc)
+			_c(ci, top2 + Vector2(-0.5, -0.5) * k, 0.6 * k, Color.WHITE)
 		"scythe":
 			var top3 := hand + Vector2(-1 * f, -16) * k
 			ci.draw_line(hand + Vector2(0.5 * f, 6) * k, top3, OUTLINE, 2.2 * k)
@@ -673,8 +680,8 @@ static func _held(ci: CanvasItem, r: Dictionary, hand: Vector2, k: float, t: flo
 			DarkArt.glow(ci, lp, 9.0 * k, Color("ffb040"), 0.45 * fl)
 		"flask":
 			var fp := hand + Vector2(0.8 * f, -1.5) * k
-			ci.draw_circle(fp, 2.0 * k, OUTLINE)
-			ci.draw_circle(fp, 1.5 * k, Color("6aff9a"))
+			_c(ci, fp, 2.0 * k, OUTLINE)
+			_c(ci, fp, 1.5 * k, Color("6aff9a"))
 			ci.draw_rect(Rect2(fp + Vector2(-0.5, -3.2) * k, Vector2(1.0, 1.6) * k), Color("d0d0e0"))
 		"bow":
 			ci.draw_arc(hand + Vector2(1.5 * f, 0) * k, 5.0 * k, -PI * 0.5 - 1.0 if f > 0 else PI * 0.5 - 1.0, -PI * 0.5 + 1.0 + PI if f > 0 else PI * 0.5 + 1.0 + PI, 8, Color("8a6a40"), 1.0 * k)
@@ -701,7 +708,7 @@ static func _wings_back(ci: CanvasItem, r: Dictionary, p: Vector2, k: float, t: 
 				var mw := PackedVector2Array([base, base + Vector2(-9 * f, (-7 - flap) * (1.0 if sy < 0 else -0.6)) * k, base + Vector2(-6 * f, sy * 2.0) * k])
 				_outline(ci, mw, 0.7 * k)
 				ci.draw_colored_polygon(mw, Color("d8c8a8"))
-				ci.draw_circle(base + Vector2(-6 * f, -3.5 * (1.0 if sy < 0 else -0.5)) * k, 1.2 * k, Color("6a4a8a"))
+				_c(ci, base + Vector2(-6 * f, -3.5 * (1.0 if sy < 0 else -0.5)) * k, 1.2 * k, Color("6a4a8a"))
 		"feather", "dark_feather", "feather_white":
 			var col := Color("6a4a2a")
 			if w == "dark_feather":
@@ -720,14 +727,14 @@ static func _wings_front(_ci: CanvasItem, _r: Dictionary, _p: Vector2, _k: float
 static func _ghost(ci: CanvasItem, p: Vector2, s: float, t: float, skin: Color, cloth: Color, r: Dictionary, f: float, seed: float) -> void:
 	var c := p + Vector2(0, -16) * s
 	var col := Color(cloth.r, cloth.g, cloth.b, 0.6)
-	ci.draw_circle(c + Vector2(0, -4) * s, 5.5 * s, col)
+	_c(ci, c + Vector2(0, -4) * s, 5.5 * s, col)
 	var pts := PackedVector2Array([c + Vector2(-5.5, -4) * s, c + Vector2(5.5, -4) * s, c + Vector2(5.5, 6) * s])
 	for i in range(4):
 		pts.append(c + Vector2(5.5 - float(i + 1) * 2.75, 6.0 + (2.0 if i % 2 == 0 else 0.0) + sin(t * 4.0 + float(i) + seed)) * s)
 	ci.draw_colored_polygon(pts, col)
 	var eye := Color(String(r.get("eyes", "101020")))
-	ci.draw_circle(c + Vector2(1.8 * f - 1.5, -4.5) * s, 1.1 * s, eye)
-	ci.draw_circle(c + Vector2(1.8 * f + 1.5, -4.5) * s, 1.1 * s, eye)
+	_c(ci, c + Vector2(1.8 * f - 1.5, -4.5) * s, 1.1 * s, eye)
+	_c(ci, c + Vector2(1.8 * f + 1.5, -4.5) * s, 1.1 * s, eye)
 	if r.has("hair"):
 		ci.draw_line(c + Vector2(-5, -8) * s, c + Vector2(-8 * f, 2) * s, Color(String(r["hair"]), 0.6), 1.5 * s)
 
@@ -735,13 +742,13 @@ static func _dragon(ci: CanvasItem, p: Vector2, s: float, t: float, skin: Color,
 	var c := p + Vector2(0, -14) * s
 	var flap := sin(t * 9.0 + seed) * 5.0
 	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-2 * f, -2) * s, c + Vector2(-9 * f, -12 - flap) * s, c + Vector2(-4 * f, 1) * s]), skin.darkened(0.3))
-	ci.draw_circle(c, 5.0 * s, skin)
+	_c(ci, c, 5.0 * s, skin)
 	ci.draw_rect(Rect2(c + Vector2(-3, 1) * s, Vector2(6, 2.5) * s), belly)
 	ci.draw_line(c + Vector2(-4 * f, 1) * s, c + Vector2(-11 * f, 3 + sin(t * 3.0) * 2.0) * s, skin, 1.8 * s)
 	var head := c + Vector2(6 * f, -4) * s
-	ci.draw_circle(head, 3.2 * s, skin)
+	_c(ci, head, 3.2 * s, skin)
 	ci.draw_rect(Rect2(head + Vector2((1.0 if f > 0 else -5.0), -0.5) * s, Vector2(4, 2) * s), skin)
-	ci.draw_circle(head + Vector2(1 * f, -1) * s, 0.8 * s, Color("ffd040"))
+	_c(ci, head + Vector2(1 * f, -1) * s, 0.8 * s, Color("ffd040"))
 	ci.draw_line(head + Vector2(-1 * f, -2.5) * s, head + Vector2(-3 * f, -6) * s, Color("e8dcc0"), 1.0 * s)
 	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(1 * f, -2) * s, c + Vector2(8 * f, -13 - flap) * s, c + Vector2(4 * f, 0) * s]), skin.darkened(0.15))
 
@@ -750,9 +757,9 @@ static func _bird(ci: CanvasItem, p: Vector2, s: float, t: float, skin: Color, t
 	var flap := sin(t * 10.0 + seed) * 6.0
 	for i in range(3):
 		ci.draw_line(c + Vector2(-3 * f, 1) * s, c + Vector2((-10 - i * 2) * f, 4 + i * 2) * s, tail if i % 2 == 0 else skin, 1.5 * s)
-	ci.draw_circle(c, 4.0 * s, skin)
+	_c(ci, c, 4.0 * s, skin)
 	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-1 * f, -1) * s, c + Vector2(-8 * f, -10 - flap) * s, c + Vector2(3 * f, -2) * s]), tail)
-	ci.draw_circle(c + Vector2(4 * f, -3) * s, 2.4 * s, skin)
+	_c(ci, c + Vector2(4 * f, -3) * s, 2.4 * s, skin)
 	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(6 * f, -3.5) * s, c + Vector2(8.5 * f, -2.5) * s, c + Vector2(6 * f, -1.8) * s]), Color("ffd040"))
 	DarkArt.flame(ci, c + Vector2(-2 * f, -4) * s, s * 0.6, t, seed, Color("ff8030"))
 
@@ -768,17 +775,17 @@ static func _horse(ci: CanvasItem, p: Vector2, s: float, t: float, skin: Color, 
 	if centaur:
 		var tp := body_c + Vector2(6 * f, -3) * s
 		ci.draw_colored_polygon(PackedVector2Array([tp + Vector2(-3, 0) * s, tp + Vector2(-2.5, -9) * s, tp + Vector2(2.5, -9) * s, tp + Vector2(3, 0) * s]), Color("5a3a2a"))
-		ci.draw_circle(tp + Vector2(0, -12) * s, 3.4 * s, skin)
-		ci.draw_circle(tp + Vector2(-0.5 * f, -12.8) * s, 3.8 * s, hair)
-		ci.draw_circle(tp + Vector2(0.6 * f, -12) * s, 3.0 * s, skin)
-		ci.draw_circle(tp + Vector2(1.8 * f, -12.4) * s, 0.7 * s, Color.BLACK)
+		_c(ci, tp + Vector2(0, -12) * s, 3.4 * s, skin)
+		_c(ci, tp + Vector2(-0.5 * f, -12.8) * s, 3.8 * s, hair)
+		_c(ci, tp + Vector2(0.6 * f, -12) * s, 3.0 * s, skin)
+		_c(ci, tp + Vector2(1.8 * f, -12.4) * s, 0.7 * s, Color.BLACK)
 		ci.draw_line(tp + Vector2(1 * f, -7) * s, tp + Vector2(5 * f, -15) * s, Color("8a6a3a"), 1.0 * s)
 	else:
 		var neck := body_c + Vector2(7 * f, -2) * s
 		ci.draw_line(neck, neck + Vector2(3 * f, -7) * s, coat, 3.0 * s)
 		var head := neck + Vector2(4.5 * f, -8) * s
 		ci.draw_rect(Rect2(head + Vector2((0.0 if f > 0 else -6.0), -1.5) * s, Vector2(6, 3) * s), coat)
-		ci.draw_circle(head + Vector2(1.5 * f, -1) * s, 0.8 * s, Color(String(r.get("glow", "ffffff"))))
+		_c(ci, head + Vector2(1.5 * f, -1) * s, 0.8 * s, Color(String(r.get("glow", "ffffff"))))
 		DarkArt.flame(ci, neck + Vector2(0, -4) * s, s * 0.7, t, seed, Color(String(r["cloth"])))
 		if r.has("horn"):
 			ci.draw_line(head + Vector2(1 * f, -1.5) * s, head + Vector2(3 * f, -6) * s, Color("c49bff"), 1.0 * s)
@@ -806,8 +813,8 @@ static func _pup(ci: CanvasItem, p: Vector2, s: float, t: float, skin: Color, r:
 	ci.draw_line(c + Vector2(-5.5 * f, -1.5) * s, c + Vector2(-8.5 * f, -5 + wag) * s, skin, 1.1 * s)
 	# head
 	var hd := c + Vector2(5.5 * f, -4) * s
-	ci.draw_circle(hd, 3.6 * s, OUTLINE)
-	ci.draw_circle(hd, 2.9 * s, skin)
+	_c(ci, hd, 3.6 * s, OUTLINE)
+	_c(ci, hd, 2.9 * s, skin)
 	ci.draw_rect(Rect2(hd + Vector2((1.2 if f > 0 else -4.2), 0.2) * s, Vector2(3.0, 1.8) * s), skin.darkened(0.08))
 	var cat := bool(r.get("cat", false))
 	for ex in [-1.6, 1.4]:
@@ -832,7 +839,7 @@ static func _slime(ci: CanvasItem, p: Vector2, s: float, t: float, skin: Color, 
 	_outline(ci, pts, 0.9 * s)
 	ci.draw_colored_polygon(pts, Color(skin.r, skin.g, skin.b, 0.92))
 	ci.draw_rect(Rect2(p + Vector2(-w + 1.0, -2.0) * s, Vector2(w * 2.0 - 2.0, 2.0) * s), cloth)
-	ci.draw_circle(p + Vector2(-3, -h + 2.5) * s, 1.4 * s, Color(1, 1, 1, 0.8))
+	_c(ci, p + Vector2(-3, -h + 2.5) * s, 1.4 * s, Color(1, 1, 1, 0.8))
 	ci.draw_rect(Rect2(p + Vector2(-2.8, -h * 0.55) * s, Vector2(1.4, 2.0) * s), OUTLINE)
 	ci.draw_rect(Rect2(p + Vector2(1.4, -h * 0.55) * s, Vector2(1.4, 2.0) * s), OUTLINE)
 	ci.draw_line(p + Vector2(-0.8, -h * 0.3) * s, p + Vector2(0.8, -h * 0.3) * s, OUTLINE, 0.6 * s)
@@ -844,12 +851,12 @@ static func _eye(ci: CanvasItem, p: Vector2, s: float, t: float, skin: Color, cl
 		var a := PI * 0.3 + float(i) * PI * 0.1
 		var tip := c + Vector2(cos(a) * 9.0, sin(a) * 9.0 + sin(t * 3.0 + float(i)) * 1.5) * s
 		ci.draw_line(c, tip, cloth.darkened(0.2), 1.2 * s)
-	ci.draw_circle(c, 6.0 * s, OUTLINE)
-	ci.draw_circle(c, 5.2 * s, skin)
-	ci.draw_circle(c + Vector2(-1.6, -1.6) * s, 2.0 * s, Color(1, 1, 1, 0.8))
+	_c(ci, c, 6.0 * s, OUTLINE)
+	_c(ci, c, 5.2 * s, skin)
+	_c(ci, c + Vector2(-1.6, -1.6) * s, 2.0 * s, Color(1, 1, 1, 0.8))
 	var look := Vector2(1.6 * f + sin(t * 0.7 + seed), sin(t * 0.9) * 0.8)
-	ci.draw_circle(c + look * s, 2.6 * s, Color(String(r.get("eyes", "40a0ff"))))
-	ci.draw_circle(c + look * s, 1.3 * s, OUTLINE)
+	_c(ci, c + look * s, 2.6 * s, Color(String(r.get("eyes", "40a0ff"))))
+	_c(ci, c + look * s, 1.3 * s, OUTLINE)
 	ci.draw_line(c + Vector2(-5, 2) * s, c + Vector2(-2, 1) * s, cloth, 0.6 * s)
 
 static func _mimic(ci: CanvasItem, p: Vector2, s: float, t: float, skin: Color, trim: Color, seed: float) -> void:
@@ -867,5 +874,5 @@ static func _mimic(ci: CanvasItem, p: Vector2, s: float, t: float, skin: Color, 
 	ci.draw_rect(lid, skin.lightened(0.1))
 	ci.draw_rect(Rect2(lid.position + Vector2(0, lid.size.y - 1.2 * s), Vector2(lid.size.x, 1.2 * s)), trim)
 	ci.draw_rect(Rect2(b.position + Vector2(b.size.x * 0.5 - 1.2 * s, 1.0 * s), Vector2(2.4, 2.4) * s), trim)
-	ci.draw_circle(p + Vector2(-3, -7 - hop - open) * s, 0.9 * s, Color("ffd040"))
-	ci.draw_circle(p + Vector2(3, -7 - hop - open) * s, 0.9 * s, Color("ffd040"))
+	_c(ci, p + Vector2(-3, -7 - hop - open) * s, 0.9 * s, Color("ffd040"))
+	_c(ci, p + Vector2(3, -7 - hop - open) * s, 0.9 * s, Color("ffd040"))

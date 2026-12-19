@@ -94,6 +94,8 @@ var blood_demand: float = 0.0
 var residents: int = 0
 var visitors: int = 0
 var income_rate: float = 0.0
+## Average rent per second from leases (paid as bills, shown with income).
+var rent_rate: float = 0.0
 var avg_happy: float = 0.0
 var rating: int = 1
 var score: float = 0.0
@@ -164,6 +166,9 @@ func ensure_endless(level: int) -> void:
 
 func _register_room(d: Dictionary) -> void:
 	var id := String(d["id"])
+	# every rental home is the same 3-unit size
+	if String(d.get("cat", "")) == "dwelling":
+		d["width"] = HOME_WIDTH
 	if not rooms_data.has(id):
 		room_order.append(id)
 	rooms_data[id] = d
@@ -312,7 +317,7 @@ func stat_value(name: String) -> float:
 		"top": return float(top)
 		"depth": return float(-bottom)
 		"residents": return float(residents)
-		"income": return income_rate
+		"income": return income_rate + rent_rate
 		"level": return float(tower_level)
 	return float(stats.get(name, 0.0))
 
@@ -326,7 +331,9 @@ func crypt_cost() -> int:
 # ---- caps that open up as the tower (player) levels up
 ## Room upgrade cap: level 2 at first, +1 every 4 tower levels.
 func max_room_lvl() -> int:
-	return 2 + tower_level / 4
+	return mini(MAX_STARS, 2 + tower_level / 4)
+
+const MAX_STARS := 5
 
 ## Bone Lift cap: +1 every 5 tower levels (hard cap 12).
 func max_lift_level() -> int:
@@ -364,12 +371,230 @@ func floor_time() -> float:
 func crypt_time() -> float:
 	return minf(90.0, 12.0 + 6.0 * float(-bottom))
 
+# ---------------------------------------------------------------- leases
+## Dwellings are rented to one tenant (and their family). Rent is billed on
+## a schedule you pick per room; luxury rooms cost more. A tenant who can't
+## pay builds up debt: you may evict them, and after 3 missed bills they
+## flee. Vacant rooms get applicants you choose from.
+const RENT_SCHEDULES := [
+	{"name": "Every 2 min", "secs": 120.0, "mult": 1.0, "risk": 0.0},
+	{"name": "Every 5 min", "secs": 300.0, "mult": 1.08, "risk": 0.04},
+	{"name": "Every 10 min", "secs": 600.0, "mult": 1.18, "risk": 0.09},
+]
+## Asking price when you open a room for rent: cheaper draws applicants
+## faster, pricier draws fewer but richer ones.
+const RENT_ASKS := [
+	{"name": "Cheap", "mult": 0.85, "every": 12.0},
+	{"name": "Fair", "mult": 1.0, "every": 22.0},
+	{"name": "Pricey", "mult": 1.3, "every": 40.0},
+]
+const MAX_APPLICANTS := 4
+const NAME_A := ["Mor", "Vel", "Ash", "Grim", "Lun", "Sel", "Kra", "Bel", "Ny", "Orr", "Thal", "Zan", "Ebb", "Quill", "Rav", "Sil", "Dra", "Fen", "Mal", "Vey"]
+const NAME_B := ["dred", "wyn", "ora", "thus", "mire", "eth", "gast", "ina", "ix", "aster", "olm", "dris", "ewyn", "ok", "elle", "us", "mara", "rin", "ghast", "veil"]
+
+func is_dwelling(r: Dictionary) -> bool:
+	return String(room_def(String(r["id"])).get("cat", "")) == "dwelling"
+
+func lease_of(r: Dictionary) -> Dictionary:
+	var l = r.get("lease", {})
+	if not (l is Dictionary) or not (l as Dictionary).has("due"):
+		return {}
+	return l
+
+## Gold per second the room is worth before any lease (used for rent price).
+func rent_base(r: Dictionary) -> float:
+	var d := room_def(String(r["id"]))
+	var lvl := float(int(r["lvl"]))
+	var res := def_num(d, "residents") * (1.0 + 0.5 * (lvl - 1.0))
+	var inc := res * def_num(d, "rent") * (0.5 + float(r.get("happy", 50.0)) / 100.0) * (1.0 + 0.25 * float(synergy_count(r)))
+	inc *= (1.0 + 0.6 * (lvl - 1.0)) * (1.0 + mod("income_dwelling")) * (1.0 + global_income + mod("income"))
+	return inc
+
+func rent_amount(r: Dictionary) -> int:
+	var l := lease_of(r)
+	if l.is_empty():
+		return 0
+	var sch: Dictionary = RENT_SCHEDULES[clampi(int(l.get("sched", 0)), 0, RENT_SCHEDULES.size() - 1)]
+	return maxi(1, int(round(rent_base(r) * float(sch["secs"]) * float(l["offer"]) * float(sch["mult"]))))
+
+func _tenant_name() -> String:
+	return String(NAME_A[_rng.randi_range(0, NAME_A.size() - 1)]) + String(NAME_B[_rng.randi_range(0, NAME_B.size() - 1)])
+
+func _make_applicant(r: Dictionary) -> Dictionary:
+	var d := room_def(String(r["id"]))
+	var luxury := clampf(float(int(d.get("tier", 1)) - 1) * 0.08 + float(int(r["lvl"]) - 1) * 0.03, 0.0, 0.25)
+	var ask: float = float(RENT_ASKS[clampi(int(r.get("ask", 1)), 0, RENT_ASKS.size() - 1)]["mult"])
+	var offer := snappedf(ask * _rng.randf_range(0.9, 1.15), 0.05)
+	var trust := clampf(_rng.randf_range(0.55, 0.98) + luxury - (offer - 1.0) * 0.35, 0.35, 0.99)
+	return {"race": Races.pick_for_home(String(d.get("base", d.get("id", ""))), _rng, tower_level), "name": _tenant_name(),
+		"offer": offer, "trust": snappedf(trust, 0.01)}
+
+func applicants(key: String) -> Array:
+	var r: Dictionary = rooms[key]
+	var apps = r.get("apps", [])
+	if not (apps is Array):
+		apps = []
+		r["apps"] = apps
+	return apps
+
+## Put a vacant room on the market at an asking price.
+func open_for_rent(key: String, ask: int) -> void:
+	var r: Dictionary = rooms[key]
+	r["listed"] = true
+	r["ask"] = clampi(ask, 0, RENT_ASKS.size() - 1)
+	r["seek"] = float(RENT_ASKS[int(r["ask"])]["every"]) * 0.5
+	toast.emit("Room listed for rent (%s). Applicants will come by" % String(RENT_ASKS[int(r["ask"])]["name"]))
+	changed.emit()
+
+func close_rent(key: String) -> void:
+	rooms[key]["listed"] = false
+	rooms[key]["apps"] = []
+	changed.emit()
+
+func advertise_cost() -> int:
+	return 50 * tower_level
+
+## Paid notice board: one applicant right away.
+func advertise(key: String) -> bool:
+	var c := advertise_cost()
+	if gold < c:
+		toast.emit("Not enough gold (%d)" % c)
+		return false
+	var r: Dictionary = rooms[key]
+	var apps := applicants(key)
+	if apps.size() >= MAX_APPLICANTS:
+		apps.pop_front()
+	gold -= c
+	r["listed"] = true
+	apps.append(_make_applicant(r))
+	changed.emit()
+	return true
+
+func decline_applicant(key: String, index: int) -> void:
+	var apps := applicants(key)
+	if index >= 0 and index < apps.size():
+		apps.remove_at(index)
+	changed.emit()
+
+func accept_tenant(key: String, index: int) -> bool:
+	var r: Dictionary = rooms[key]
+	var apps := applicants(key)
+	if index < 0 or index >= apps.size():
+		return false
+	var a: Dictionary = apps[index]
+	r["lease"] = {"race": String(a["race"]), "name": String(a["name"]), "offer": float(a["offer"]), "trust": float(a["trust"]),
+		"sched": int(lease_of(r).get("sched", r.get("sched", 0))), "due": 0.0, "late": 0, "owed": 0, "paid": 0}
+	r["lease"]["due"] = float(RENT_SCHEDULES[int(r["lease"]["sched"])]["secs"])
+	r["apps"] = []
+	r["listed"] = false
+	codex["race_" + String(a["race"])] = true
+	toast.emit("%s the %s moves in" % [String(a["name"]), String(Races.info(String(a["race"]))["name"])])
+	recompute()
+	changed.emit()
+	return true
+
+func set_rent_schedule(key: String, sched: int) -> void:
+	var r: Dictionary = rooms[key]
+	r["sched"] = clampi(sched, 0, RENT_SCHEDULES.size() - 1)
+	var l := lease_of(r)
+	if not l.is_empty():
+		l["sched"] = r["sched"]
+		l["due"] = minf(float(l["due"]), float(RENT_SCHEDULES[int(l["sched"])]["secs"]))
+	changed.emit()
+
+func evict(key: String) -> bool:
+	var r: Dictionary = rooms[key]
+	var l := lease_of(r)
+	if l.is_empty() or int(l["late"]) <= 0:
+		toast.emit("You can only evict a tenant who owes rent")
+		return false
+	toast.emit("%s is evicted. The room is free to rent" % String(l["name"]))
+	r["lease"] = {}
+	r["apps"] = []
+	recompute()
+	changed.emit()
+	return true
+
+func _bill(key: String, r: Dictionary, l: Dictionary, quiet: bool) -> float:
+	var sch: Dictionary = RENT_SCHEDULES[int(l["sched"])]
+	l["due"] = float(l["due"]) + float(sch["secs"])
+	var rent := rent_amount(r)
+	var chance := float(l["trust"]) - float(sch["risk"])
+	chance *= 0.65 + 0.35 * float(r.get("happy", 50.0)) / 100.0
+	if float(r["cond"]) < 40.0:
+		chance -= 0.1
+	if _rng.randf() < chance:
+		var total := rent + int(l["owed"])
+		gold += float(total)
+		stat_add("earned", float(total))
+		stat_add("rent_paid", float(total))
+		l["owed"] = 0
+		l["late"] = 0
+		l["paid"] = int(l["paid"]) + 1
+		if not quiet:
+			toast.emit("%s paid rent: +%d gold" % [String(l["name"]), total])
+		return float(total)
+	l["late"] = int(l["late"]) + 1
+	l["owed"] = int(l["owed"]) + rent
+	if int(l["late"]) >= 3:
+		if not quiet:
+			toast.emit("%s fled without paying %d gold! The room is vacant" % [String(l["name"]), int(l["owed"])])
+		r["lease"] = {}
+		r["apps"] = []
+	elif not quiet:
+		toast.emit("%s could not pay rent (%d gold owed). You may evict them" % [String(l["name"]), int(l["owed"])])
+	return 0.0
+
+func _tick_leases(dt: float, quiet: bool = false) -> float:
+	var got := 0.0
+	for k in rooms:
+		var r: Dictionary = rooms[k]
+		if not is_finished(r) or not is_dwelling(r):
+			continue
+		var l := lease_of(r)
+		if l.is_empty():
+			# listed vacant rooms attract applicants over time
+			if bool(r.get("listed", false)):
+				var apps := applicants(k)
+				r["seek"] = float(r.get("seek", 10.0)) - dt
+				while float(r["seek"]) <= 0.0:
+					r["seek"] = float(r["seek"]) + float(RENT_ASKS[clampi(int(r.get("ask", 1)), 0, 2)]["every"]) * _rng.randf_range(0.7, 1.3)
+					if apps.size() < MAX_APPLICANTS:
+						apps.append(_make_applicant(r))
+						if not quiet and apps.size() == 1:
+							toast.emit("Someone wants to rent your %s" % String(room_def(String(r["id"]))["name"]))
+			continue
+		l["due"] = float(l["due"]) - dt
+		var guard := 0
+		while float(l["due"]) <= 0.0 and not lease_of(r).is_empty() and guard < 500:
+			got += _bill(k, r, l, quiet)
+			guard += 1
+	return got
+
+## Every dwelling starts with a tenant (old saves and newly built rooms).
+func _ensure_lease(r: Dictionary) -> void:
+	if not is_dwelling(r) or r.has("lease"):
+		return
+	var a := _make_applicant(r)
+	a["trust"] = maxf(float(a["trust"]), 0.8)
+	r["lease"] = {"race": String(a["race"]), "name": String(a["name"]), "offer": 1.0, "trust": float(a["trust"]),
+		"sched": 0, "due": float(RENT_SCHEDULES[0]["secs"]), "late": 0, "owed": 0, "paid": 0}
+
+func leases_unpaid() -> int:
+	var n := 0
+	for k in rooms:
+		var l := lease_of(rooms[k])
+		if not l.is_empty() and int(l["late"]) > 0:
+			n += 1
+	return n
+
 # ---------------------------------------------------------------- arcade
 const ARCADE_REGEN_SECONDS := 150.0
 ## Score that counts as a "good" run for each arcade game.
 const ARCADE_PAR := {"bat_swat": 300.0, "soul_catcher": 400.0, "rune_memory": 300.0,
 	"coffin_stack": 200.0, "flappy_bat": 15.0, "grave_whack": 300.0, "pipe_connect": 300.0,
-	"soul_gems": 700.0, "spirit_siege": 500.0, "bone_serpent": 120.0}
+	"soul_gems": 700.0, "spirit_siege": 500.0, "bone_serpent": 120.0,
+	"tic_tac_toe": 300.0, "chess": 500.0}
 
 func max_arcade_tokens() -> int:
 	return 5 + tower_level / 10
@@ -472,6 +697,23 @@ func add_xp(amount: float) -> void:
 			toast.emit("New folk arrive at the tower: " + ", ".join(fn))
 
 # ---------------------------------------------------------------- placement
+## The lift splits each floor 1:3. Left wing (3 units): one rental home.
+## Right wing (9 units, above ground): shops, leisure and landmarks.
+const WING := 3
+const HOME_WIDTH := 3
+
+func wing_rule(id: String, level: int, slot: int) -> String:
+	var d := room_def(id)
+	var w := room_width(id)
+	if slot < WING and slot + w > WING:
+		return "Rooms cannot cross the lift"
+	if String(d.get("cat", "")) == "dwelling":
+		if slot + w > WING:
+			return "Homes for rent go left of the lift"
+	elif level >= 1 and slot < WING:
+		return "Left of the lift is for rental homes"
+	return ""
+
 func can_place(id: String, level: int, slot: int) -> String:
 	var d := room_def(id)
 	if d.is_empty():
@@ -494,6 +736,9 @@ func can_place(id: String, level: int, slot: int) -> String:
 	var w := room_width(id)
 	if slot + w > SLOTS:
 		return "Too wide for this slot"
+	var wr := wing_rule(id, level, slot)
+	if wr != "":
+		return wr
 	for s in range(slot, slot + w):
 		if occupant(level, s) != "":
 			return "Slot is taken"
@@ -608,6 +853,43 @@ func upgrade_room(key: String) -> bool:
 	changed.emit()
 	return true
 
+## Cleanse every cursed or worn room you can afford, worst first.
+func cleanse_all_cost() -> int:
+	var c := 0
+	for k in rooms:
+		var r: Dictionary = rooms[k]
+		if is_finished(r) and float(r["cond"]) < 99.5:
+			c += repair_cost(r)
+	return c
+
+func cleanse_all() -> int:
+	var keys: Array = []
+	for k in rooms:
+		var r: Dictionary = rooms[k]
+		if is_finished(r) and float(r["cond"]) < 99.5:
+			keys.append(k)
+	keys.sort_custom(func(a, b) -> bool: return float(rooms[a]["cond"]) < float(rooms[b]["cond"]))
+	var n := 0
+	for k in keys:
+		var r: Dictionary = rooms[k]
+		var c := repair_cost(r)
+		if gold < c:
+			break
+		gold -= c
+		r["cond"] = 100.0
+		stat_add("repairs")
+		n += 1
+	if n > 0:
+		add_xp(5.0 * float(n))
+		toast.emit("%d rooms cleansed" % n if n == keys.size() else "%d of %d rooms cleansed (not enough gold for the rest)" % [n, keys.size()])
+		recompute()
+		changed.emit()
+	elif keys.is_empty():
+		toast.emit("Every room is free of curses")
+	else:
+		toast.emit("Not enough gold to cleanse")
+	return n
+
 func repair_room(key: String) -> bool:
 	if not rooms.has(key):
 		return false
@@ -652,6 +934,69 @@ func respond_emergency(key: String) -> bool:
 	recompute()
 	changed.emit()
 	return true
+
+## Older saves: homes became 3 units wide and the lift now splits the floor.
+## Rooms that no longer fit are moved to a free valid spot, else refunded.
+func _migrate_layout() -> void:
+	var moved := 0
+	var refunded := 0.0
+	var keys := rooms.keys()
+	keys.sort_custom(func(a, b) -> bool: return room_width(String(rooms[a]["id"])) > room_width(String(rooms[b]["id"])))
+	var placed := {}
+	var pending: Array = []
+	for k in keys:
+		var r: Dictionary = rooms[k]
+		r["lvl"] = mini(int(r["lvl"]), MAX_STARS)
+		pending.append(r)
+	rooms.clear()
+	for r in pending:
+		var id := String(r["id"])
+		var lvl := int(r["level"])
+		var sl := int(r["slot"])
+		if _spot_free(id, lvl, sl):
+			rooms[key_of(lvl, sl)] = r
+			continue
+		var spot := _find_spot(id, lvl)
+		if spot.x != 99999:
+			r["level"] = spot.x
+			r["slot"] = spot.y
+			r["building"] = false
+			rooms[key_of(spot.x, spot.y)] = r
+			moved += 1
+		else:
+			refunded += def_num(room_def(id), "cost") * float(int(r["lvl"]))
+	if refunded > 0.0:
+		gold += refunded
+	if moved > 0 or refunded > 0.0:
+		layout_note = "The tower was rebuilt around the new central lift: %d rooms moved%s." % [moved, (", %d gold refunded" % int(refunded)) if refunded > 0.0 else ""]
+
+var layout_note: String = ""
+
+func _spot_free(id: String, level: int, slot: int) -> bool:
+	if level == 0 or not floor_exists(level) or slot < 0 or slot + room_width(id) > SLOTS:
+		return false
+	if wing_rule(id, level, slot) != "":
+		return false
+	var zone := String(room_def(id).get("zone", "above"))
+	if (zone == "above" and level < 0) or (zone == "below" and level > 0):
+		return false
+	for s in range(slot, slot + room_width(id)):
+		if occupant(level, s) != "":
+			return false
+	return true
+
+func _find_spot(id: String, prefer: int) -> Vector2i:
+	var levels: Array = [prefer]
+	for dlv in range(1, 200):
+		levels.append(prefer + dlv)
+		levels.append(prefer - dlv)
+	for lv in levels:
+		if int(lv) < bottom or int(lv) > top:
+			continue
+		for sl in range(SLOTS):
+			if _spot_free(id, int(lv), sl):
+				return Vector2i(int(lv), sl)
+	return Vector2i(99999, 0)
 
 func demolish_room(key: String) -> bool:
 	if not rooms.has(key):
@@ -786,7 +1131,7 @@ func recompute() -> void:
 		global_happy += def_num(d, "global_happy")
 		visitors += int(def_num(d, "visitors"))
 		var cat := String(d.get("cat", ""))
-		if cat == "dwelling":
+		if cat == "dwelling" and not lease_of(r).is_empty():
 			residents += int(def_num(d, "residents") * (1.0 + 0.5 * (lvl - 1.0)))
 			happy_sum += float(r["happy"])
 			happy_n += 1
@@ -801,9 +1146,12 @@ func recompute() -> void:
 	var cust_f := clampf(0.25 + customers / maxf(1.0, float(commerce) * 6.0), 0.25, 1.6)
 	var buff_income := 1.0 + global_income + mod("income")
 	income_rate = 0.0
+	rent_rate = 0.0
 	room_income.clear()
 	for k in rooms:
 		var r: Dictionary = rooms[k]
+		if is_finished(r) and not r.has("lease"):
+			_ensure_lease(r)
 		if not is_finished(r) or String(r["em"]) != "":
 			room_income[k] = 0.0
 			continue
@@ -815,10 +1163,15 @@ func recompute() -> void:
 		var cat := String(d.get("cat", ""))
 		var inc := 0.0
 		if cat == "dwelling":
-			var res := def_num(d, "residents") * (1.0 + 0.5 * (lvl - 1.0))
-			inc = res * def_num(d, "rent") * (0.5 + float(r["happy"]) / 100.0) * syn * (1.0 + mod("income_dwelling"))
-			if bool(d.get("nocturnal", false)) and is_night():
-				inc *= 1.5
+			# rent arrives as bills (see leases); show the average per second
+			var l := lease_of(r)
+			if l.is_empty():
+				room_income[k] = 0.0
+				continue
+			var sch: Dictionary = RENT_SCHEDULES[clampi(int(l.get("sched", 0)), 0, RENT_SCHEDULES.size() - 1)]
+			room_income[k] = rent_base(r) * float(l["offer"]) * float(sch["mult"]) * cond_f * util_eff
+			rent_rate += float(room_income[k])
+			continue
 		elif cat == "commerce":
 			inc = def_num(d, "income") * cust_f * syn * (1.0 + mod("income_commerce"))
 		elif cat == "leisure":
@@ -884,6 +1237,7 @@ func step(dt: float) -> void:
 			target = clampf(target, 0.0, 100.0)
 			r["happy"] = move_toward(float(r["happy"]), target, 2.0 * dt)
 	_tick_buffs(dt)
+	_tick_leases(dt)
 	recompute()
 	var earned := income_rate * dt
 	gold += earned
@@ -964,6 +1318,7 @@ func _finish_job(j: Dictionary) -> void:
 					stat_add("built_" + String(d["base"]))
 				add_xp(10.0 + sqrt(def_num(d, "cost")) * 0.5)
 				toast.emit("%s is open" % String(d["name"]))
+				_ensure_lease(r)
 	recompute()
 	job_finished.emit(kind, level)
 
@@ -1498,6 +1853,9 @@ func deserialize(p: Dictionary) -> bool:
 		r["slot"] = int(r["slot"])
 		r["lvl"] = int(r.get("lvl", 1))
 		rooms[String(k)] = r
+		if is_finished(r):
+			_ensure_lease(r)
+	_migrate_layout()
 	jobs = []
 	for j in p["jobs"]:
 		var jd: Dictionary = j
@@ -1537,6 +1895,8 @@ func apply_offline(seconds: float, rate: float) -> void:
 	recompute()
 	_regen_torches(seconds)
 	_regen_arcade(seconds)
+	var rent := _tick_leases(seconds, true)
+	earned += rent
 	offline_report = {"seconds": seconds, "gold": earned, "jobs": done_before - jobs.size()}
 
 func save_game() -> bool:

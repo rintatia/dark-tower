@@ -30,6 +30,9 @@ var tower: Node2D
 var root: Control
 var overlay: Control
 var dungeon: Control = null
+var top: PanelContainer
+var bottom: PanelContainer
+var safe := Vector2.ZERO
 var arcade: Control = null
 var xp_text: Label
 
@@ -95,7 +98,12 @@ func _ready() -> void:
 	tower.lift_tapped.connect(func() -> void: _open("lift"))
 	tower.sky_tapped.connect(_confirm_floor)
 	tower.crypt_dig_tapped.connect(_confirm_dig)
+	_apply_safe_area()
+	get_viewport().size_changed.connect(_apply_safe_area)
 	_refresh()
+	if Game.layout_note != "":
+		_on_toast(Game.layout_note)
+		Game.layout_note = ""
 	if not Game.offline_report.is_empty():
 		_open("offline")
 
@@ -120,6 +128,17 @@ func _process(delta: float) -> void:
 			_open(String(p[0]), p[1])
 
 # ------------------------------------------------------------------ style
+## Keep the bars clear of the camera hole and the gesture bar.
+func _apply_safe_area() -> void:
+	safe = PixelUI.safe_insets(self)
+	top.offset_top = 6 + safe.x
+	bottom.offset_bottom = -6 - safe.y
+	bottom.offset_top = -100 - safe.y
+	btn_emergency.offset_top = 228 + safe.x
+	btn_emergency.offset_bottom = 272 + safe.x
+	toast_lbl.offset_top = -160 - safe.y
+	toast_lbl.offset_bottom = -105 - safe.y
+
 func _box(fill: String, light: String, dark: String, margin: int = 8) -> StyleBoxTexture:
 	return PixelUI.box(Color(fill), Color(light), Color(dark), Color("0c0810"), margin)
 
@@ -226,7 +245,7 @@ func _build_ui() -> void:
 	root.add_child(overlay)
 
 	# --- top bar
-	var top := PanelContainer.new()
+	top = PanelContainer.new()
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	top.offset_left = 6
 	top.offset_right = -6
@@ -315,7 +334,7 @@ func _build_ui() -> void:
 	root.add_child(btn_emergency)
 
 	# --- bottom bar
-	var bottom := PanelContainer.new()
+	bottom = PanelContainer.new()
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom.offset_left = 6
 	bottom.offset_right = -6
@@ -475,7 +494,7 @@ func _refresh() -> void:
 	lbl_blood.text = "%d/%d" % [int(Game.blood_supply), int(Game.blood_demand)]
 	lbl_blood.add_theme_color_override("font_color", C_BLOOD if Game.blood_supply >= Game.blood_demand else C_RED)
 	lbl_res.text = str(Game.residents)
-	lbl_income.text = "+%s/s" % _fmt_rate(Game.income_rate)
+	lbl_income.text = "+%s/s" % _fmt_rate((Game.income_rate + Game.rent_rate))
 	var busy := mini(Game.jobs.size(), Game.total_workers())
 	lbl_workers.text = "%d/%d" % [Game.total_workers() - busy, Game.total_workers()]
 	for i in range(quest_cards.size()):
@@ -606,8 +625,8 @@ func _open(kind: String, arg: Variant = null) -> void:
 	var compact := kind in COMPACT
 	modal.offset_left = 18
 	modal.offset_right = -18
-	modal.offset_top = 300 if compact else 196
-	modal.offset_bottom = -300 if compact else -160
+	modal.offset_top = (300 if compact else 172) + safe.x
+	modal.offset_bottom = (-300 if compact else -108) - safe.y
 	modal_icon.texture = PixelUI.icon_texture(String(MODAL_ICONS.get(kind, "skull")), 3)
 	_render_modal()
 	modal_scroll.scroll_vertical = 0
@@ -619,9 +638,9 @@ func _fit_compact() -> void:
 	var h := root.size.y
 	var body := modal_body.get_combined_minimum_size().y
 	var total := body + 96.0
-	var top := clampf((h - total) * 0.5, 196.0, h * 0.5)
-	modal.offset_top = top
-	modal.offset_bottom = -maxf(160.0, h - top - total)
+	var mt := clampf((h - total) * 0.5, 196.0 + safe.x, h * 0.5)
+	modal.offset_top = mt
+	modal.offset_bottom = -maxf(160.0 + safe.y, h - mt - total)
 
 func _close() -> void:
 	modal.visible = false
@@ -676,6 +695,14 @@ func _card(accent: Color) -> Array:
 	h.add_theme_constant_override("separation", 10)
 	box.add_child(h)
 	return [box, h]
+
+func _vcard(accent: Color) -> Array:
+	var box := PanelContainer.new()
+	box.add_theme_stylebox_override("panel", _box("150e1a", accent.darkened(0.35).to_html(false), "0a070c", 8))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	box.add_child(v)
+	return [box, v]
 
 func _tabs(options: Array, current: String, cb: Callable) -> HBoxContainer:
 	var h := HBoxContainer.new()
@@ -818,7 +845,7 @@ func _render_rooms() -> void:
 			alerts += 1
 	var summary := _row([
 		_row([_icon_rect("scroll"), _label("%d rooms" % keys.size(), 16)], 4),
-		_row([_icon_rect("coin"), _label("+%s/min" % _fmt(Game.income_rate * 60.0), 16, C_GREEN)], 4),
+		_row([_icon_rect("coin"), _label("+%s/min" % _fmt((Game.income_rate + Game.rent_rate) * 60.0), 16, C_GREEN)], 4),
 		_row([_icon_rect("skull"), _label("%d need help" % alerts, 16, C_RED if alerts > 0 else C_DIM)], 4),
 	], 18)
 	modal_body.add_child(summary)
@@ -829,7 +856,7 @@ func _render_rooms() -> void:
 	var total := 0.0
 	for k in keys:
 		var r: Dictionary = Game.rooms[k]
-		if Game.is_finished(r) and int(r["lvl"]) < 3:
+		if Game.is_finished(r) and int(r["lvl"]) < Game.max_room_lvl():
 			upgradable.append(k)
 			total += float(Game.upgrade_cost(r))
 	var all_btn := _button("UPGRADE ALL (%d)  %s" % [upgradable.size(), _fmt(total)], func() -> void:
@@ -844,7 +871,16 @@ func _render_rooms() -> void:
 		_render_modal(), 17, "coin")
 	all_btn.add_theme_stylebox_override("normal", _box("2a5ab0", "6a9ae0", "14305a"))
 	all_btn.disabled = upgradable.is_empty()
-	modal_body.add_child(all_btn)
+	var cl_cost := Game.cleanse_all_cost()
+	var cl_btn := _button("CLEANSE ALL  %s" % _fmt(float(cl_cost)), func() -> void:
+		if Game.cleanse_all() > 0:
+			Sfx.play("coin")
+		_render_modal(), 17, "star")
+	cl_btn.add_theme_stylebox_override("normal", _box("2a8a6a", "6ad0a8", "144a38"))
+	cl_btn.disabled = cl_cost <= 0
+	for b in [all_btn, cl_btn]:
+		(b as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	modal_body.add_child(_row([all_btn, cl_btn], 6))
 	keys.sort_custom(func(a: String, b: String) -> bool:
 		var ra: Dictionary = Game.rooms[a]
 		var rb: Dictionary = Game.rooms[b]
@@ -922,6 +958,7 @@ func _render_room(key: String) -> void:
 		modal_body.add_child(_label("Condition %d%%%s" % [int(cond), "  CURSED: half income" if cond < 40.0 else ""], 16, C_RED if cond < 40.0 else C_TEXT))
 		if String(d["cat"]) == "dwelling":
 			modal_body.add_child(_label("Tenant happiness %d%%" % int(float(r["happy"])), 16, C_GREEN if float(r["happy"]) >= 50.0 else C_RED))
+			_render_lease(key, r)
 		var syn := Game.synergy_count(r)
 		var likes: Array = d.get("likes", [])
 		if likes.size() > 0:
@@ -955,6 +992,109 @@ func _render_room(key: String) -> void:
 	dem.add_theme_color_override("font_color", Color("ff9090"))
 	modal_body.add_child(dem)
 
+func _folk_icon(race: String) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(56, 64)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(func() -> void:
+		c.draw_rect(Rect2(Vector2.ZERO, c.size), Color("1a1430"))
+		Races.draw(c, race, Vector2(28, 58), 1.8, float(Time.get_ticks_msec()) * 0.001, 1.0, false, 3.0))
+	return c
+
+func _trust_text(trust: float) -> Array:
+	if trust >= 0.85:
+		return ["Reliable", C_GREEN]
+	if trust >= 0.65:
+		return ["Average", C_GOLD]
+	return ["Risky", C_RED]
+
+func _render_lease(key: String, r: Dictionary) -> void:
+	var l := Game.lease_of(r)
+	var sched := int(l.get("sched", r.get("sched", 0)))
+	var sch: Dictionary = Game.RENT_SCHEDULES[clampi(sched, 0, 2)]
+	if not l.is_empty():
+		var c := _vcard(C_GOLD if int(l["late"]) == 0 else C_RED)
+		var v: VBoxContainer = c[1]
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var tt := _trust_text(float(l["trust"]))
+		info.add_child(_label("%s the %s" % [String(l["name"]), String(Races.info(String(l["race"]))["name"])], 17, C_GOLD))
+		info.add_child(_label("Rent %s gold, %s" % [_fmt(float(Game.rent_amount(r))), String(sch["name"]).to_lower()], 15, C_TEXT))
+		info.add_child(_label("Trust: %s   Bills paid: %d" % [String(tt[0]), int(l["paid"])], 14, tt[1]))
+		var due := maxf(0.0, float(l["due"]))
+		info.add_child(_label("Next bill in %d:%02d" % [int(due) / 60, int(due) % 60], 14, C_DIM))
+		if int(l["late"]) > 0:
+			info.add_child(_label("UNPAID x%d: owes %s gold" % [int(l["late"]), _fmt(float(l["owed"]))], 15, C_RED))
+		v.add_child(_row([_folk_icon(String(l["race"])), info], 10))
+		v.add_child(_label("Billing schedule", 14, C_DIM))
+		var opts: Array = []
+		for i in range(Game.RENT_SCHEDULES.size()):
+			opts.append([str(i), String(Game.RENT_SCHEDULES[i]["name"])])
+		v.add_child(_tabs(opts, str(sched), func(val: String) -> void:
+			Game.set_rent_schedule(key, int(val))
+			_render_modal()))
+		v.add_child(_wrap("Longer schedules pay a bonus but tenants miss bills more often.", 13, C_DIM))
+		var ev := _button("Evict tenant", func() -> void:
+			if Game.evict(key):
+				Sfx.play("error")
+			_render_modal(), 15, "skull")
+		ev.disabled = int(l["late"]) <= 0
+		ev.add_theme_stylebox_override("normal", _box("6a0a14", "c02838", "3a040a"))
+		v.add_child(ev)
+		modal_body.add_child(c[0])
+		return
+	var c2 := _vcard(C_SHARD)
+	var v2: VBoxContainer = c2[1]
+	v2.add_child(_label("VACANT ROOM", 17, C_SHARD))
+	if not bool(r.get("listed", false)):
+		v2.add_child(_wrap("Open it for rent. Pick an asking price: cheap rooms fill fast, pricey rooms draw fewer but richer tenants.", 14))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		for i in range(Game.RENT_ASKS.size()):
+			var idx := i
+			var b := _green(_button("%s\nx%.2f" % [String(Game.RENT_ASKS[i]["name"]), float(Game.RENT_ASKS[i]["mult"])], func() -> void:
+				Game.open_for_rent(key, idx)
+				_render_modal(), 14))
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(b)
+		v2.add_child(row)
+	else:
+		var ask: Dictionary = Game.RENT_ASKS[clampi(int(r.get("ask", 1)), 0, 2)]
+		v2.add_child(_label("Listed for rent (%s). Applicants come by over time." % String(ask["name"]), 14, C_TEXT))
+		var adv := _button("Put up a notice (%s gold)" % _fmt(float(Game.advertise_cost())), func() -> void:
+			Game.advertise(key)
+			_render_modal(), 14, "scroll")
+		var cl := _button("Stop renting", func() -> void:
+			Game.close_rent(key)
+			_render_modal(), 14)
+		for b2 in [adv, cl]:
+			(b2 as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v2.add_child(_row([adv, cl], 6))
+	var apps := Game.applicants(key)
+	for i in range(apps.size()):
+		var a: Dictionary = apps[i]
+		var idx2 := i
+		var info2 := VBoxContainer.new()
+		info2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var tt2 := _trust_text(float(a["trust"]))
+		var rent := int(round(Game.rent_base(r) * float(sch["secs"]) * float(a["offer"]) * float(sch["mult"])))
+		info2.add_child(_label("%s the %s" % [String(a["name"]), String(Races.info(String(a["race"]))["name"])], 15, C_GOLD))
+		info2.add_child(_label("Offers %s gold, %s" % [_fmt(float(rent)), String(sch["name"]).to_lower()], 13, C_TEXT))
+		info2.add_child(_label("Trust: %s" % String(tt2[0]), 13, tt2[1]))
+		var ok := _green(_button("Rent", func() -> void:
+			if Game.accept_tenant(key, idx2):
+				Sfx.play("done")
+			_render_modal(), 14))
+		var no := _button("X", func() -> void:
+			Game.decline_applicant(key, idx2)
+			_render_modal(), 14)
+		ok.custom_minimum_size = Vector2(76, 52)
+		no.custom_minimum_size = Vector2(44, 52)
+		v2.add_child(_row([_folk_icon(String(a["race"])), info2, ok, no], 6))
+	if apps.is_empty() and bool(r.get("listed", false)):
+		v2.add_child(_label("Waiting for applicants...", 14, C_DIM))
+	modal_body.add_child(c2[0])
+
 # ------------------------------------------------------------------ menu / info
 func _render_menu() -> void:
 	modal_title.text = "Menu"
@@ -964,11 +1104,18 @@ func _render_menu() -> void:
 		["Gargoyle Workers", "gargoyle", func() -> void: _open("workers")],
 		["Bone Lift", "lift", func() -> void: _open("lift")],
 		["Quests", "scroll", func() -> void: _open("quests", 0)],
+		["Cleanse All (%s)" % _fmt(float(Game.cleanse_all_cost())), "star", func() -> void:
+			if Game.cleanse_all() > 0:
+				Sfx.play("coin")
+			_render_modal()],
 		["Zoom In/Out", "zoom", func() -> void:
 			_close()
 			tower.toggle_zoom()],
 		["Sound: %s" % ("OFF" if Sfx.muted else "ON"), "menu", func() -> void:
 			Sfx.set_muted(not Sfx.muted)
+			_render_modal()],
+		["Music: %s" % ("ON" if Sfx.music_on else "OFF"), "star", func() -> void:
+			Sfx.set_music(not Sfx.music_on)
 			_render_modal()],
 		["Save Game", "book", func() -> void:
 			Game.save_game()
@@ -987,11 +1134,15 @@ func _render_menu() -> void:
 	modal_body.add_child(g)
 
 func _render_lift() -> void:
-	modal_title.text = "Bone Lift"
+	var tier: int = tower.lift_tier(Game.lift_level)
+	modal_title.text = String(tower.LIFT_STYLES[tier]["name"])
 	modal_body.add_child(_wrap("The lift carries tenants between floors. Floors beyond its reach make tenants unhappy (-4 each).", 15))
 	modal_body.add_child(_label("Lift level %d / %d   Reach +/-%d floors" % [Game.lift_level, Game.max_lift_level(), Game.lift_reach()], 18))
 	if Game.lift_level >= Game.max_lift_level() and Game.lift_level < 12:
 		modal_body.add_child(_wrap("Reach tower level %d to upgrade the lift again." % Game._next_step(Game.tower_level, 5), 14, C_SHARD))
+	var nt: int = tower.lift_tier(Game.lift_level + 1)
+	if nt != tier:
+		modal_body.add_child(_wrap("Next upgrade rebuilds it as the %s." % String(tower.LIFT_STYLES[nt]["name"]), 14, C_GOLD))
 	var b := _green(_button("Upgrade Lift (%s gold)" % _fmt(float(Game.lift_cost())), func() -> void:
 		if Game.upgrade_lift():
 			Sfx.play("done")
@@ -1062,7 +1213,7 @@ func _render_report() -> void:
 		by_cat[cat] = float(by_cat.get(cat, 0.0)) + float(Game.room_income[k])
 	modal_body.add_child(_label("Tower Level %d  (%d / %d XP)" % [Game.tower_level, int(Game.xp), int(DarkContent.xp_needed(Game.tower_level))], 19, C_GOLD))
 	modal_body.add_child(_label("Rating %s  (score %d)" % ["*".repeat(Game.rating), int(Game.score)], 17, C_GOLD))
-	modal_body.add_child(_label("Income +%s gold/s" % _fmt_rate(Game.income_rate), 18, C_GREEN))
+	modal_body.add_child(_label("Income +%s gold/s" % _fmt_rate((Game.income_rate + Game.rent_rate)), 18, C_GREEN))
 	for cat in ["dwelling", "commerce", "leisure", "utility", "landmark"]:
 		if by_cat.has(cat):
 			modal_body.add_child(_label("   %s +%s/s" % [String(CAT_NAMES[cat]), _fmt_rate(float(by_cat[cat]))], 15))

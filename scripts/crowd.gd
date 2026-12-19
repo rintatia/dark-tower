@@ -14,6 +14,9 @@ const MAX_AGENTS := 120
 var rooms_x: float = 100.0
 var tower_w: float = 1116.0
 var lift_wait_x: float = 116.0
+var slot_w: float = 93.0
+var lift_gap: float = 0.0
+var wing_slots: int = 3
 
 var agents: Array = []
 var lift := {"pos": 1.0, "target": -999, "door": 0.0, "riders": [], "calls": {}, "dir": 0}
@@ -56,9 +59,20 @@ func _sync_residents() -> void:
 		if String(a["kind"]) == "resident":
 			by_home[String(a["home"])] = int(by_home.get(String(a["home"]), 0)) + 1
 	for a in agents:
-		if String(a["kind"]) == "resident" and not Game.rooms.has(String(a["home"])):
+		if String(a["kind"]) != "resident":
+			continue
+		if not Game.rooms.has(String(a["home"])):
 			a["gone"] = true
 			_drop_from_lift(a)
+			continue
+		# only the tenant (and family) may live in a rented room
+		var lease: Dictionary = Game.lease_of(Game.rooms[String(a["home"])])
+		if lease.is_empty() or String(lease["race"]) != String(a["race"]):
+			if String(a["state"]) in ["ride", "stairs"]:
+				continue
+			a["gone"] = true
+			_drop_from_lift(a)
+			by_home[String(a["home"])] = int(by_home.get(String(a["home"]), 1)) - 1
 	for k in Game.rooms:
 		var r: Dictionary = Game.rooms[k]
 		if not Game.is_finished(r):
@@ -67,6 +81,8 @@ func _sync_residents() -> void:
 		if String(d["cat"]) != "dwelling":
 			continue
 		var want := mini(3, int(d.get("residents", 1)))
+		if Game.lease_of(r).is_empty():
+			want = 0
 		var have := int(by_home.get(String(k), 0))
 		while have < want and agents.size() < MAX_AGENTS:
 			_spawn_resident(String(k), d)
@@ -74,15 +90,16 @@ func _sync_residents() -> void:
 
 func _room_span(key: String) -> Vector2:
 	var r: Dictionary = Game.rooms[key]
-	var x0 := rooms_x + float(int(r["slot"])) * (tower_w / float(Game.SLOTS))
-	var w := float(Game.room_width(String(r["id"]))) * (tower_w / float(Game.SLOTS))
+	var x0 := rooms_x + float(int(r["slot"])) * slot_w + (lift_gap if int(r["slot"]) >= wing_slots else 0.0)
+	var w := float(Game.room_width(String(r["id"]))) * slot_w
 	return Vector2(x0 + 12.0, x0 + w - 12.0)
 
 func _spawn_resident(home: String, d: Dictionary) -> void:
 	var r: Dictionary = Game.rooms[home]
 	var span := _room_span(home)
 	var accent := Color(String(d.get("accent", "#888888")))
-	var race := Races.pick_for_home(String(d.get("base", d.get("id", ""))), rng, Game.tower_level)
+	var lease: Dictionary = Game.lease_of(r)
+	var race := String(lease["race"]) if not lease.is_empty() else Races.pick_for_home(String(d.get("base", d.get("id", ""))), rng, Game.tower_level)
 	Game.codex["race_" + race] = true
 	agents.append({
 		"id": _next_id, "kind": "resident", "home": home, "race": race, "nocturnal": bool(d.get("nocturnal", false)),
@@ -151,6 +168,18 @@ func _leave(a: Dictionary) -> void:
 
 func _decide(a: Dictionary) -> void:
 	var night := Game.is_night()
+	# tenants sleep at home in their rest hours (day for nocturnal folk)
+	if String(a["kind"]) == "resident" and night != bool(a["nocturnal"]) and rng.randf() < 0.65:
+		var hk := String(a["home"])
+		if Game.rooms.has(hk) and int(a["level"]) == int(Game.rooms[hk]["level"]):
+			var span := _room_span(hk)
+			a["state"] = "sleep"
+			a["goal"] = hk
+			a["x"] = clampf(float(a["x"]), span.x, span.y)
+			a["timer"] = rng.randf_range(18.0, 40.0)
+			return
+		_idle_in(a, hk)
+		return
 	var roll := rng.randf()
 	var active := 0.3 if (night == bool(a["nocturnal"])) else 0.12
 	if roll > active:
@@ -219,6 +248,10 @@ func _update_agent(a: Dictionary, dt: float) -> void:
 				a["target_x"] = float(a["dest_x"])
 		"ride":
 			pass
+		"sleep":
+			a["timer"] = float(a["timer"]) - dt
+			if float(a["timer"]) <= 0.0:
+				_decide(a)
 		"outside":
 			if _step_toward(a, float(a["target_x"]), dt):
 				a["state"] = "away"

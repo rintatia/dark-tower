@@ -15,6 +15,8 @@ const LIST := [
 	{"id": "pipe_connect", "lvl": 9, "name": "Pipe Connect", "icon": "flask", "desc": "Tap pipes to rotate them. Connect the cauldron to the skull drain!"},
 	{"id": "soul_gems", "lvl": 11, "name": "Soul Gems", "icon": "shard", "desc": "Match 3: tap a gem, then a neighbour to swap. Chain combos!"},
 	{"id": "spirit_siege", "lvl": 14, "name": "Spirit Siege", "icon": "sword", "desc": "Shooter: drag your witch, blast bats and ghosts, grab power-ups."},
+	{"id": "tic_tac_toe", "lvl": 4, "name": "Hex & Bones", "icon": "skull", "desc": "Tic-tac-toe (X O) against the witch. Best of 5 rounds!"},
+	{"id": "chess", "lvl": 20, "name": "Shadow Chess", "icon": "relic", "desc": "Quick chess vs the Lich: tap a piece, then a square. Pawns promote to queens."},
 	{"id": "bone_serpent", "lvl": 17, "name": "Bone Serpent", "icon": "bone", "desc": "Tap where to turn. Eat souls to grow, never bite yourself."},
 ]
 
@@ -30,6 +32,8 @@ static func make(id: String) -> Base:
 		"soul_gems": return SoulGems.new()
 		"spirit_siege": return SpiritSiege.new()
 		"bone_serpent": return BoneSerpent.new()
+		"tic_tac_toe": return TicTacToe.new()
+		"chess": return ShadowChess.new()
 	return BatSwat.new()
 
 ## Tower level that opens a game in the Arcade.
@@ -1090,4 +1094,469 @@ class BoneSerpent extends Base:
 		ci.draw_circle(hc + Vector2(dir) * 6.0 + side, 2.0, Color("7affd0"))
 		ci.draw_circle(hc + Vector2(dir) * 6.0 - side, 2.0, Color("7affd0"))
 		texts.append([Vector2(0, AREA.position.y + 40.0), "Length %d" % body.size(), HORIZONTAL_ALIGNMENT_CENTER, 720.0, 28, Color("e8d8ff")])
+		draw_pops()
+
+# ===================================================================== Hex & Bones (tic-tac-toe)
+class TicTacToe extends Base:
+	const CELL := 190.0
+	var board: Array = []
+	var round_no: int = 1
+	var turn: int = 1   # 1 = player (X), 2 = witch (O)
+	var think: float = 0.0
+	var pause: float = 0.0
+	var result_text: String = ""
+	var wins: int = 0
+	var line: Array = []
+
+	func start(seed: int) -> void:
+		super.start(seed)
+		time_left = 999.0
+		lives = -2
+		_reset()
+
+	func _reset() -> void:
+		board = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+		turn = 1 if round_no % 2 == 1 else 2
+		think = 0.6
+		line = []
+
+	func _origin() -> Vector2:
+		return Vector2(360.0 - CELL * 1.5, AREA.position.y + 170.0)
+
+	static func winner(b: Array) -> int:
+		for l in [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]]:
+			if int(b[l[0]]) != 0 and b[l[0]] == b[l[1]] and b[l[1]] == b[l[2]]:
+				return int(b[l[0]])
+		return 0 if b.has(0) else 3
+
+	static func _line(b: Array) -> Array:
+		for l in [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]]:
+			if int(b[l[0]]) != 0 and b[l[0]] == b[l[1]] and b[l[1]] == b[l[2]]:
+				return l
+		return []
+
+	static func _minimax(b: Array, who: int) -> int:
+		var w := winner(b)
+		if w == 2:
+			return 10
+		if w == 1:
+			return -10
+		if w == 3:
+			return 0
+		var best := -99 if who == 2 else 99
+		for i in range(9):
+			if int(b[i]) == 0:
+				b[i] = who
+				var v := _minimax(b, 3 - who)
+				b[i] = 0
+				best = maxi(best, v) if who == 2 else mini(best, v)
+		return best
+
+	func _witch_move() -> void:
+		var free: Array = []
+		for i in range(9):
+			if int(board[i]) == 0:
+				free.append(i)
+		if free.is_empty():
+			return
+		var pick: int = free[rng.randi_range(0, free.size() - 1)]
+		if rng.randf() < 0.72:
+			var best := -99
+			for i in free:
+				board[i] = 2
+				var v := _minimax(board, 1)
+				board[i] = 0
+				if v > best:
+					best = v
+					pick = i
+		board[pick] = 2
+		_check()
+		turn = 1
+
+	func _check() -> void:
+		var w := winner(board)
+		if w == 0:
+			return
+		line = _line(board)
+		if w == 1:
+			score += 100
+			wins += 1
+			result_text = "You win the round!"
+			pop(Vector2(360, _origin().y - 50.0), "+100", Color("ffd84a"))
+		elif w == 2:
+			result_text = "The witch wins..."
+			shake = 0.5
+		else:
+			score += 40
+			result_text = "Draw"
+			pop(Vector2(360, _origin().y - 50.0), "+40", Color("7affd0"))
+		pause = 1.4
+		turn = 0
+
+	func update(dt: float) -> void:
+		if pause > 0.0:
+			pause -= dt
+			if pause <= 0.0:
+				round_no += 1
+				result_text = ""
+				if round_no > 5:
+					over = true
+				else:
+					_reset()
+			return
+		if turn == 2:
+			think -= dt
+			if think <= 0.0:
+				_witch_move()
+
+	func tap(p: Vector2) -> void:
+		if turn != 1 or pause > 0.0:
+			return
+		var l := p - _origin()
+		var x := int(floorf(l.x / CELL))
+		var y := int(floorf(l.y / CELL))
+		if x < 0 or x > 2 or y < 0 or y > 2:
+			return
+		var i := y * 3 + x
+		if int(board[i]) != 0:
+			return
+		board[i] = 1
+		_check()
+		if turn == 1:
+			turn = 2
+			think = 0.5
+
+	func draw(ci: CanvasItem) -> void:
+		texts.clear()
+		bg(ci, Color("120a24"), Color("2a1440"))
+		var o := _origin()
+		ci.draw_rect(Rect2(o, Vector2(CELL, CELL) * 3.0).grow(12.0), Color("0c0810"))
+		for y in range(3):
+			for x in range(3):
+				var r := Rect2(o + Vector2(x, y) * CELL, Vector2(CELL, CELL)).grow(-4.0)
+				ci.draw_rect(r, Color("2a2244") if (x + y) % 2 == 0 else Color("241e3c"))
+				var c := r.get_center()
+				match int(board[y * 3 + x]):
+					1:
+						DarkArt.glow(ci, c, 60.0, Color("ffd84a"), 0.3)
+						for d in [Vector2(1, 1), Vector2(1, -1)]:
+							ci.draw_line(c - d * 48.0, c + d * 48.0, Color("0c0810"), 22.0)
+							ci.draw_line(c - d * 48.0, c + d * 48.0, DarkArt.BONE, 14.0)
+					2:
+						DarkArt.glow(ci, c, 60.0, Color("b070ff"), 0.35)
+						ci.draw_arc(c, 46.0, 0.0, TAU, 24, Color("0c0810"), 22.0)
+						ci.draw_arc(c, 46.0, 0.0, TAU, 24, Color("c090ff"), 14.0)
+		if line.size() == 3:
+			var a := o + (Vector2(int(line[0]) % 3, int(line[0]) / 3) + Vector2(0.5, 0.5)) * CELL
+			var b := o + (Vector2(int(line[2]) % 3, int(line[2]) / 3) + Vector2(0.5, 0.5)) * CELL
+			ci.draw_line(a, b, Color(1, 0.3, 0.4, 0.8), 10.0)
+		texts.append([Vector2(0, AREA.position.y + 60.0), "Round %d / 5   Wins %d" % [mini(round_no, 5), wins], HORIZONTAL_ALIGNMENT_CENTER, 720.0, 30, Color("e8d8ff")])
+		var msg := result_text if result_text != "" else ("Your turn (X)" if turn == 1 else "The witch is thinking...")
+		texts.append([Vector2(0, o.y + CELL * 3.0 + 70.0), msg, HORIZONTAL_ALIGNMENT_CENTER, 720.0, 30, Color("ffd84a") if turn == 1 else Color("c090ff")])
+		draw_pops()
+
+# ===================================================================== Shadow Chess
+class ShadowChess extends Base:
+	## Quick chess: no castling or en passant, pawns promote to queens.
+	## Pieces: P N B R Q K; upper case = player (white, bottom).
+	const CELL := 84.0
+	const VALUE := {"P": 1, "N": 3, "B": 3, "R": 5, "Q": 9, "K": 100}
+	var b: Array = []
+	var sel: int = -1
+	var moves_for_sel: Array = []
+	var turn: int = 0   # 0 player, 1 lich
+	var think: float = 0.0
+	var status: String = ""
+	var last: Array = [-1, -1]
+	var captured: int = 0
+	var plies: int = 0
+
+	func start(seed: int) -> void:
+		super.start(seed)
+		time_left = 999.0
+		lives = -2
+		var back := "RNBQKBNR"
+		b = []
+		for i in range(64):
+			b.append("")
+		for x in range(8):
+			b[x] = back[x].to_lower()
+			b[8 + x] = "p"
+			b[48 + x] = "P"
+			b[56 + x] = back[x]
+
+	func _origin() -> Vector2:
+		return Vector2(360.0 - CELL * 4.0, AREA.position.y + 110.0)
+
+	static func _white(p: String) -> bool:
+		return p != "" and p == p.to_upper()
+
+	static func _side(p: String) -> int:
+		if p == "":
+			return -1
+		return 0 if _white(p) else 1
+
+	func _pseudo(board: Array, from: int) -> Array:
+		var out: Array = []
+		var p := String(board[from])
+		if p == "":
+			return out
+		var side := _side(p)
+		var x := from % 8
+		var y := from / 8
+		var kind := p.to_upper()
+		match kind:
+			"P":
+				var dy := -1 if side == 0 else 1
+				var ny := y + dy
+				if ny >= 0 and ny < 8:
+					if String(board[ny * 8 + x]) == "":
+						out.append(ny * 8 + x)
+						var start_row := 6 if side == 0 else 1
+						if y == start_row and String(board[(y + 2 * dy) * 8 + x]) == "":
+							out.append((y + 2 * dy) * 8 + x)
+					for dx in [-1, 1]:
+						var nx: int = x + dx
+						if nx >= 0 and nx < 8 and _side(String(board[ny * 8 + nx])) == 1 - side:
+							out.append(ny * 8 + nx)
+			"N":
+				for d in [Vector2i(1, 2), Vector2i(2, 1), Vector2i(-1, 2), Vector2i(-2, 1), Vector2i(1, -2), Vector2i(2, -1), Vector2i(-1, -2), Vector2i(-2, -1)]:
+					var nx2: int = x + d.x
+					var ny2: int = y + d.y
+					if nx2 >= 0 and nx2 < 8 and ny2 >= 0 and ny2 < 8 and _side(String(board[ny2 * 8 + nx2])) != side:
+						out.append(ny2 * 8 + nx2)
+			"K":
+				for dx in range(-1, 2):
+					for dy2 in range(-1, 2):
+						if dx == 0 and dy2 == 0:
+							continue
+						var nx3 := x + dx
+						var ny3 := y + dy2
+						if nx3 >= 0 and nx3 < 8 and ny3 >= 0 and ny3 < 8 and _side(String(board[ny3 * 8 + nx3])) != side:
+							out.append(ny3 * 8 + nx3)
+			_:
+				var dirs: Array = []
+				if kind in ["R", "Q"]:
+					dirs += [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+				if kind in ["B", "Q"]:
+					dirs += [Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]
+				for d in dirs:
+					var nx4: int = x + d.x
+					var ny4: int = y + d.y
+					while nx4 >= 0 and nx4 < 8 and ny4 >= 0 and ny4 < 8:
+						var q := String(board[ny4 * 8 + nx4])
+						if q == "":
+							out.append(ny4 * 8 + nx4)
+						else:
+							if _side(q) != side:
+								out.append(ny4 * 8 + nx4)
+							break
+						nx4 += d.x
+						ny4 += d.y
+		return out
+
+	func _attacked(board: Array, sq: int, by_side: int) -> bool:
+		for i in range(64):
+			if _side(String(board[i])) == by_side:
+				var p := String(board[i]).to_upper()
+				if p == "P":
+					var dy := -1 if by_side == 0 else 1
+					if (i / 8) + dy == sq / 8 and absi((i % 8) - (sq % 8)) == 1:
+						return true
+				elif _pseudo(board, i).has(sq):
+					return true
+		return false
+
+	func _king(board: Array, side: int) -> int:
+		var k := "K" if side == 0 else "k"
+		return board.find(k)
+
+	func _apply(board: Array, from: int, to: int) -> Array:
+		var nb := board.duplicate()
+		var p := String(nb[from])
+		nb[to] = p
+		nb[from] = ""
+		if p == "P" and to / 8 == 0:
+			nb[to] = "Q"
+		elif p == "p" and to / 8 == 7:
+			nb[to] = "q"
+		return nb
+
+	func legal(board: Array, side: int) -> Array:
+		var out: Array = []
+		for i in range(64):
+			if _side(String(board[i])) != side:
+				continue
+			for to in _pseudo(board, i):
+				var nb := _apply(board, i, to)
+				var ks := _king(nb, side)
+				if ks >= 0 and not _attacked(nb, ks, 1 - side):
+					out.append([i, to])
+		return out
+
+	func _material(board: Array) -> int:
+		var m := 0
+		for p in board:
+			if String(p) != "":
+				m += int(VALUE[String(p).to_upper()]) * (1 if _white(String(p)) else -1)
+		return m
+
+	func _end_check(side: int) -> bool:
+		if legal(b, side).is_empty():
+			var ks := _king(b, side)
+			var mate := ks >= 0 and _attacked(b, ks, 1 - side)
+			if side == 1:
+				if mate:
+					score += 500 + maxi(0, 120 - plies) * 2
+					status = "Checkmate! You beat the Lich"
+				else:
+					score += 150
+					status = "Stalemate"
+			else:
+				status = "Checkmate... the Lich wins" if mate else "Stalemate"
+				if not mate:
+					score += 150
+			over = true
+			return true
+		if plies >= 200:
+			status = "Draw by long game"
+			score += 100
+			over = true
+			return true
+		return false
+
+	func _lich_move() -> void:
+		var moves := legal(b, 1)
+		if moves.is_empty():
+			_end_check(1)
+			return
+		var best: Array = moves[0]
+		var best_v := -99999.0
+		for m in moves:
+			var nb := _apply(b, int(m[0]), int(m[1]))
+			var v := -float(_material(nb)) * 10.0
+			# don't hang the moved piece
+			var mover := String(nb[int(m[1])]).to_upper()
+			if _attacked(nb, int(m[1]), 0):
+				v -= float(VALUE[mover]) * 9.0
+			var ksq := _king(nb, 0)
+			if ksq >= 0 and _attacked(nb, ksq, 1):
+				v += 4.0
+			v += rng.randf() * 3.0
+			if v > best_v:
+				best_v = v
+				best = m
+		if String(b[int(best[1])]) != "":
+			shake = 0.3
+		b = _apply(b, int(best[0]), int(best[1]))
+		last = best
+		plies += 1
+		turn = 0
+		_end_check(0)
+
+	func update(dt: float) -> void:
+		if turn == 1:
+			think -= dt
+			if think <= 0.0:
+				_lich_move()
+
+	func tap(p: Vector2) -> void:
+		if turn != 0 or over:
+			return
+		var l := p - _origin()
+		var x := int(floorf(l.x / CELL))
+		var y := int(floorf(l.y / CELL))
+		if x < 0 or x > 7 or y < 0 or y > 7:
+			sel = -1
+			return
+		var i := y * 8 + x
+		if sel >= 0 and moves_for_sel.has(i):
+			if String(b[i]) != "":
+				var v := int(VALUE[String(b[i]).to_upper()])
+				score += v * 10
+				captured += 1
+				pop(_origin() + (Vector2(x, y) + Vector2(0.5, 0)) * CELL, "+%d" % (v * 10), Color("ffd84a"))
+			b = _apply(b, sel, i)
+			last = [sel, i]
+			sel = -1
+			moves_for_sel = []
+			plies += 1
+			if not _end_check(1):
+				turn = 1
+				think = 0.5
+			return
+		if _side(String(b[i])) == 0:
+			sel = i
+			moves_for_sel = []
+			for m in legal(b, 0):
+				if int(m[0]) == i:
+					moves_for_sel.append(int(m[1]))
+		else:
+			sel = -1
+			moves_for_sel = []
+
+	func _piece(ci: CanvasItem, c: Vector2, p: String) -> void:
+		var white := _white(p)
+		var body := DarkArt.BONE if white else Color("3a2a5a")
+		var rim := Color("0c0810")
+		var acc := Color("ffd84a") if white else Color("c080ff")
+		var k := p.to_upper()
+		ci.draw_rect(Rect2(c + Vector2(-22, 22), Vector2(44, 10)), rim)
+		ci.draw_rect(Rect2(c + Vector2(-20, 23), Vector2(40, 8)), body)
+		match k:
+			"P":
+				ci.draw_circle(c + Vector2(0, -6), 12.0, rim)
+				ci.draw_circle(c + Vector2(0, -6), 10.0, body)
+				ci.draw_rect(Rect2(c + Vector2(-8, 4), Vector2(16, 20)), body)
+			"R":
+				ci.draw_rect(Rect2(c + Vector2(-15, -20), Vector2(30, 44)).grow(2.0), rim)
+				ci.draw_rect(Rect2(c + Vector2(-15, -20), Vector2(30, 44)), body)
+				for bx in [-15, -4, 7]:
+					ci.draw_rect(Rect2(c + Vector2(bx, -28), Vector2(8, 8)), body)
+			"N":
+				var horse := PackedVector2Array([c + Vector2(-14, 24), c + Vector2(-12, -6), c + Vector2(-2, -26), c + Vector2(16, -14), c + Vector2(14, -4), c + Vector2(2, -6), c + Vector2(12, 24)])
+				ci.draw_polyline(PackedVector2Array(Array(horse) + [horse[0]]), rim, 4.0)
+				ci.draw_colored_polygon(horse, body)
+				ci.draw_rect(Rect2(c + Vector2(2, -18), Vector2(4, 4)), acc)
+			"B":
+				ci.draw_circle(c + Vector2(0, -6), 15.0, rim)
+				ci.draw_circle(c + Vector2(0, -6), 13.0, body)
+				ci.draw_line(c + Vector2(-4, -14), c + Vector2(6, -2), rim, 3.0)
+				ci.draw_rect(Rect2(c + Vector2(-8, 6), Vector2(16, 18)), body)
+				ci.draw_circle(c + Vector2(0, -24), 4.0, acc)
+			"Q":
+				ci.draw_rect(Rect2(c + Vector2(-14, -10), Vector2(28, 34)).grow(2.0), rim)
+				ci.draw_rect(Rect2(c + Vector2(-14, -10), Vector2(28, 34)), body)
+				for k2 in range(5):
+					ci.draw_circle(c + Vector2(-14 + k2 * 7, -16), 4.0, acc)
+			"K":
+				ci.draw_rect(Rect2(c + Vector2(-14, -10), Vector2(28, 34)).grow(2.0), rim)
+				ci.draw_rect(Rect2(c + Vector2(-14, -10), Vector2(28, 34)), body)
+				ci.draw_rect(Rect2(c + Vector2(-3, -30), Vector2(6, 20)), acc)
+				ci.draw_rect(Rect2(c + Vector2(-9, -24), Vector2(18, 6)), acc)
+
+	func draw(ci: CanvasItem) -> void:
+		texts.clear()
+		bg(ci, Color("0e0a1c"), Color("201434"))
+		var o := _origin()
+		ci.draw_rect(Rect2(o, Vector2(CELL, CELL) * 8.0).grow(10.0), Color("0c0810"))
+		for y in range(8):
+			for x in range(8):
+				var i := y * 8 + x
+				var r := Rect2(o + Vector2(x, y) * CELL, Vector2(CELL, CELL))
+				ci.draw_rect(r, Color("5a4a7a") if (x + y) % 2 == 0 else Color("2a2044"))
+				if i == int(last[0]) or i == int(last[1]):
+					ci.draw_rect(r, Color(1.0, 0.85, 0.3, 0.18))
+				if i == sel:
+					ci.draw_rect(r.grow(-3.0), Color("7affd0"), false, 4.0)
+				if moves_for_sel.has(i):
+					ci.draw_circle(r.get_center(), 10.0, Color(0.5, 1.0, 0.8, 0.6))
+				if String(b[i]) != "":
+					_piece(ci, r.get_center() + Vector2(0, -2), String(b[i]))
+		var msg := status
+		if msg == "":
+			var ks := _king(b, turn)
+			var check := ks >= 0 and _attacked(b, ks, 1 - turn)
+			msg = ("Your move" if turn == 0 else "The Lich ponders...") + ("  CHECK!" if check else "")
+		texts.append([Vector2(0, o.y + CELL * 8.0 + 60.0), msg, HORIZONTAL_ALIGNMENT_CENTER, 720.0, 30, Color("ffd84a") if turn == 0 else Color("c090ff")])
 		draw_pops()

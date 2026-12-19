@@ -21,8 +21,11 @@ A dark fantasy pixel-art tower builder for Android (Godot 4.7.2). Raise an endle
 - **Endless quests:** three requests at a time from the tower's tenants (Countess Morvane, Old Ilvar, Granny Grizelda...), each with its own dialogue.
 - **Farming:** a graveyard farm grows crops from seeds.
 - **Hunting:** dungeon runs with door choices, timing-strike combat, bosses and trophies across 7 realms (Catacombs, Frozen Crypt, Infernal Pit, Drowned Abyss, Fungal Hollow, Astral Void, Blood Cathedral), each with its own monsters, look and rule.
-- **Arcade:** 10 pixel mini games (Bat Swat, Soul Catcher, Rune Memory, Coffin Stack, Flappy Bat, Grave Whack, Pipe Connect, Soul Gems match 3, Spirit Siege shooter, Bone Serpent) that open as the tower levels up, paid with tokens that refill over time. Rewards: gold, EXP, Soul Shards and items.
+- **Arcade:** 12 pixel mini games (Bat Swat, Soul Catcher, Rune Memory, Coffin Stack, Flappy Bat, Grave Whack, Pipe Connect, Soul Gems match 3, Spirit Siege shooter, Bone Serpent, Hex & Bones tic-tac-toe, Shadow Chess) that open as the tower levels up, paid with tokens that refill over time. Rewards: gold, EXP, Soul Shards and items.
 - **130 folk:** elves, undead hosts, myth creatures and more; new kinds move in as the tower grows. Room, lift and worker limits rise with tower level.
+- **Renting:** the lift splits each floor 1:3. The left wing holds one 3-unit rental home; the right wing holds shops, leisure and landmarks. Tenants pay rent on a schedule you choose (2/5/10 min); pricier homes earn more. Evict tenants who can't pay, open vacant rooms for rent at a cheap/fair/pricey asking price and pick from applicants. Tenants sleep in their rooms (Zzz).
+- **Lift tiers:** Bone Cage, Oak, Gothic Iron, Gilded, Crystal and Astral lifts as you upgrade.
+- **Cleanse All**, 5-star room cap, a cursed ghost train under the crypts, and a cute-spooky music-box waltz (tools/gen_music.py).
 - **Winter Festival:** from 1 December to 6 January (device date) the tower gets snow, lights, a Christmas tree, Santa hats and a yearly gift.
 - **EXP bar:** always visible under the top bar with exact numbers.
 - **Collecting:** materials across 5 rarities (Common, Rare, Epic, Legendary, Mythic), a Collector's Book with set rewards, and a discovery codex.

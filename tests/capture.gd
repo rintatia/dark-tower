@@ -14,21 +14,20 @@ func _ready() -> void:
 	Game.top = 12
 	Game.bottom = -4
 	var layout := {
-		1: [["tavern", 2], ["apothecary", 5]],
-		2: [["witch_loft", 0], ["shadow_garden", 2], ["raven_post", 3], ["chapel_ash", 4]],
-		3: [["alchemy_lab", 0], ["grimoire_shop", 3], ["raven_post_t2", 5]],
-		4: [["necro_study", 0], ["bard_hall", 2], ["apothecary_t3", 5]],
-		5: [["hall_relics", 0]],
-		6: [["wraith_hall", 0], ["vampire_crypt", 3], ["shadow_garden_t2", 5]],
-		7: [["blood_bath", 0], ["vampire_crypt_t2", 3], ["raven_post_t3", 5]],
-		8: [["throne_bones", 0]],
-		9: [["soul_bank", 0], ["cursed_smithy", 3]],
-		10: [["lich_penthouse", 0], ["fighting_pit", 3]],
-		12: [["sky_crypt_pool", 0]],
-		-1: [["warding_circle", 2], ["gargoyle_roost", 5]],
+		1: [["cultist_cell", 0], ["tavern", 3], ["apothecary", 6], ["raven_post", 7]],
+		2: [["witch_loft", 0], ["shadow_garden", 3], ["raven_post", 4], ["chapel_ash", 5], ["grimoire_shop", 7]],
+		3: [["necro_study", 0], ["alchemy_lab", 3], ["bard_hall", 6], ["apothecary_t3", 9]],
+		4: [["vampire_crypt", 0], ["hall_relics", 3], ["raven_post_t2", 9]],
+		5: [["wraith_hall", 0], ["blood_bath", 3], ["cursed_smithy", 6], ["shadow_garden_t2", 8]],
+		6: [["lich_penthouse", 0], ["throne_bones", 3], ["raven_post_t3", 9]],
+		7: [["vampire_crypt_t2", 0], ["soul_bank", 3], ["fighting_pit", 6]],
+		8: [["witch_loft", 0], ["sky_crypt_pool", 3]],
+		9: [["cultist_cell", 0], ["cursed_smithy", 3], ["grimoire_shop", 5]],
+		10: [["necro_study", 0]],
+		-1: [["warding_circle", 0], ["gargoyle_roost", 3], ["mana_well", 4]],
 		-2: [["soul_forge", 0], ["ossuary_pump", 3], ["mana_well_t2", 5]],
-		-3: [["mana_well", 0], ["blood_cistern", 1], ["tavern_t2", 2], ["blood_cistern_t3", 5]],
-		-4: [["catacomb_gate", 0]],
+		-3: [["mana_well", 0], ["blood_cistern", 1], ["tavern_t2", 3], ["blood_cistern_t3", 6]],
+		-4: [["catacomb_gate", 3]],
 	}
 	for level in layout:
 		for e in layout[level]:
@@ -37,11 +36,11 @@ func _ready() -> void:
 	Game.jobs.clear()
 	for k in Game.rooms:
 		Game.rooms[k]["building"] = false
-	Game.place_room("cursed_smithy", 11, 0)
-	Game.place_room("raven_post", 11, 2)
+	Game.place_room("cursed_smithy", 11, 3)
+	Game.place_room("raven_post", 11, 6)
 	Game.jobs[0]["left"] = 4.0
 	Game.build_floor()
-	Game.rooms[Game.key_of(9, 0)]["cond"] = 20.0
+	Game.rooms[Game.key_of(9, 3)]["cond"] = 20.0
 	for id in ["bone", "vampire_fang", "banshee_tear", "lich_crown", "dead_star", "moss_spores", "nightshade_seed"]:
 		Game.add_item(id, 3, true)
 	Game.craft("bone", "vampire_fang")
@@ -118,7 +117,7 @@ func _process(_d: float) -> void:
 		cam.position.y = float(s[1])
 		cam.position.x = 1180.0 if String(s[2]) == "gate" else (700.0 if String(s[0]) == "zoomout" else 360.0)
 		match String(s[2]):
-			"build": hud._open("build", Vector2i(3, 2))
+			"build": hud._open("build", Vector2i(3, 9))
 			"rooms": hud._open("rooms")
 			"crafted":
 				for k in Game.codex:

@@ -1,12 +1,14 @@
 extends Node2D
 ## Draws every folk in a grid and saves screenshots/folk_gallery.png.
 var t := 0.0
+func _ready() -> void:
+	Season.force = 1
 var frames := 0
 func _process(d: float) -> void:
 	t += d
 	frames += 1
 	queue_redraw()
-	if frames == 30:
+	if frames == 300:
 		get_viewport().get_texture().get_image().save_png("res://screenshots/folk_gallery.png")
 		get_tree().quit()
 func _draw() -> void:

@@ -9,13 +9,19 @@ signal crypt_dig_tapped
 
 const FLOOR_H := 130.0
 const SLOT_W := 93.0
-const TOWER_W := 1116.0
+## Left wing of 3 units (rental home), lift, right wing of 9 units (1:3).
+const WING_SLOTS := 3
+const WING_W := SLOT_W * 3.0
+const LIFT_GAP := 80.0
+const TOWER_W := SLOT_W * 12.0 + LIFT_GAP
 const GATE_X := ROOMS_X + TOWER_W
 const MIN_SCALE := 0.35
 const MAX_SCALE := 1.8
-const SHAFT_X := 26.0
+const ROOMS_X := 40.0
 const SHAFT_W := 64.0
-const ROOMS_X := 100.0
+const SHAFT_X := ROOMS_X + WING_W + (LIFT_GAP - SHAFT_W) * 0.5
+const RIGHT_X := ROOMS_X + WING_W + LIFT_GAP
+const LEFT_EDGE := ROOMS_X - 16.0
 const WALL := 10.0
 const TAP_SLOP := 14.0
 
@@ -29,8 +35,12 @@ var _dragged: bool = false
 var _stars: Array = []
 var _fog: Array = []
 var crowd := Crowd.new()
+const CROWD_STEP := 1.0 / 30.0
+var _crowd_acc: float = 0.0
 
 func _ready() -> void:
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 666
 	for i in range(140):
@@ -40,11 +50,19 @@ func _ready() -> void:
 	cam.position = Vector2(360.0, -FLOOR_H * 1.2)
 	crowd.rooms_x = ROOMS_X
 	crowd.tower_w = TOWER_W
-	crowd.lift_wait_x = ROOMS_X + 14.0
+	crowd.lift_wait_x = SHAFT_X - 14.0
+	crowd.slot_w = SLOT_W
+	crowd.lift_gap = LIFT_GAP
+	crowd.wing_slots = WING_SLOTS
 
 func _process(delta: float) -> void:
 	t += delta
-	crowd.update(delta)
+	# Characters move in fixed 1/30 s steps so their behaviour is the same
+	# at any frame rate (slow frames no longer change walking or the lift).
+	_crowd_acc = minf(_crowd_acc + delta, 0.2)
+	while _crowd_acc >= CROWD_STEP:
+		_crowd_acc -= CROWD_STEP
+		crowd.update(CROWD_STEP)
 	_clamp_camera()
 	queue_redraw()
 
@@ -53,7 +71,10 @@ static func level_rect(level: int) -> Rect2:
 	return Rect2(ROOMS_X, -float(level + 1) * FLOOR_H, TOWER_W, FLOOR_H)
 
 static func slot_rect(level: int, slot: int, width: int = 1) -> Rect2:
-	return Rect2(ROOMS_X + float(slot) * SLOT_W, -float(level + 1) * FLOOR_H, SLOT_W * float(width), FLOOR_H)
+	return Rect2(slot_x(slot), -float(level + 1) * FLOOR_H, SLOT_W * float(width), FLOOR_H)
+
+static func slot_x(slot: int) -> float:
+	return ROOMS_X + float(slot) * SLOT_W + (LIFT_GAP if slot >= WING_SLOTS else 0.0)
 
 func focus_level(level: int) -> void:
 	var tw := create_tween()
@@ -118,14 +139,18 @@ func _tap(world: Vector2) -> void:
 	if world.x < ROOMS_X or world.x >= ROOMS_X + TOWER_W:
 		return
 	var slot := int((world.x - ROOMS_X) / SLOT_W)
+	if world.x >= ROOMS_X + WING_W:
+		if world.x < RIGHT_X:
+			return
+		slot = WING_SLOTS + int((world.x - RIGHT_X) / SLOT_W)
 	var plus_up := Vector2(ROOMS_X + TOWER_W * 0.5, -float(Game.top + 1) * FLOOR_H - 40.0)
 	var plus_down := Vector2(ROOMS_X + TOWER_W * 0.5, float(-Game.bottom) * FLOOR_H + 40.0)
 	if level > Game.top:
-		if world.distance_to(plus_up) < 40.0 / maxf(0.5, view_scale()):
+		if world.distance_to(plus_up) < 32.0:
 			sky_tapped.emit()
 		return
 	if level < Game.bottom:
-		if world.distance_to(plus_down) < 40.0 / maxf(0.5, view_scale()):
+		if world.distance_to(plus_down) < 32.0:
 			crypt_dig_tapped.emit()
 		return
 	if level == 0:
@@ -154,6 +179,7 @@ func _draw() -> void:
 	_draw_roof()
 	_draw_lift()
 	_draw_tower_frame()
+	_draw_ghost_train(view)
 	_draw_agents(view)
 	_draw_fog(view)
 	_draw_bats(view)
@@ -229,12 +255,12 @@ func _draw_aurora(view: Rect2, day: float) -> void:
 		var x := view.position.x - 20.0
 		while x < view.end.x + 20.0:
 			var wx := x - o.x
+			x += 6.0
 			var y := base_y + sin(wx * 0.006 + t * 0.25 + float(band)) * 34.0 + sin(wx * 0.017 - t * 0.4) * 10.0
 			var hgt := 50.0 + 30.0 * sin(wx * 0.011 + t * 0.3 + float(band) * 2.0)
 			var c: Color = cols[band]
 			var pulse := 0.5 + 0.5 * sin(wx * 0.02 + t * 0.8 + float(band))
-			draw_rect(Rect2(x, y, 6.0, hgt), Color(c.r, c.g, c.b, 0.06 * a * (0.5 + pulse)))
-			draw_rect(Rect2(x, y + hgt * 0.65, 6.0, hgt * 0.35), Color(c.r, c.g, c.b, 0.07 * a * (0.5 + pulse)))
+			draw_rect(Rect2(x - 12.0, y, 12.0, hgt), Color(c.r, c.g, c.b, 0.07 * a * (0.5 + pulse)))
 			x += 6.0
 
 ## Slow pixel clouds with moonlit tops.
@@ -281,14 +307,36 @@ static func _h(i: int, seed: float) -> float:
 func _layer_origin(p: float) -> Vector2:
 	return Vector2(cam.position.x * (1.0 - p), minf(0.0, cam.position.y * (1.0 - p) * 0.55))
 
+const BG_LAYERS := {
+	"mountains": [preload("res://art/bg/mountains.png"), preload("res://art/bg/mountains_snow.png")],
+	"town": [preload("res://art/bg/town.png"), preload("res://art/bg/town_snow.png")],
+	"forest_far": [preload("res://art/bg/forest_far.png"), preload("res://art/bg/forest_far_snow.png")],
+	"forest_near": [preload("res://art/bg/forest_near.png"), preload("res://art/bg/forest_near_snow.png")],
+	"hills": [preload("res://art/bg/hills.png"), preload("res://art/bg/hills_snow.png")],
+}
+
+## One pre-rendered pixel-art layer, tiled sideways with parallax.
+## bottom = world y of the layer's lowest row (before parallax).
+func _bg_layer(view: Rect2, name: String, par: float, bottom: float, day: float) -> void:
+	var tex: Texture2D = BG_LAYERS[name][1 if Season.festive() else 0]
+	var o := _layer_origin(par)
+	var tw := float(tex.get_width()) * 2.0
+	var th := float(tex.get_height()) * 2.0
+	var y0 := o.y + bottom - th
+	if y0 > view.end.y or y0 + th < view.position.y:
+		return
+	var x0 := floorf((view.position.x - o.x) / tw) * tw + o.x
+	var tint := Color.WHITE.lerp(Color("c8b0e0"), day * 0.6)
+	draw_texture_rect(tex, Rect2(x0, y0, view.end.x - x0 + tw, th), true, tint)
+
 func _draw_world(view: Rect2, day: float) -> void:
-	_layer_mountains(view, day)
+	_bg_layer(view, "mountains", 0.08, 10.0, day)
 	_layer_dragon(view)
-	_layer_city(view, day)
-	_layer_forest(view, day, 0.32, Color("10183a"), Color("2a3a7a"), 3.0, 0.75)
+	_bg_layer(view, "town", 0.22, 60.0, day)
+	_bg_layer(view, "forest_far", 0.32, 40.0, day)
 	_layer_wisps(view)
-	_layer_forest(view, day, 0.45, Color("0a1028"), Color("223070"), 7.0, 1.0)
-	_layer_hills(view, day)
+	_bg_layer(view, "forest_near", 0.45, 46.0, day)
+	_bg_layer(view, "hills", 0.65, 44.0, day)
 
 func _layer_mountains(view: Rect2, day: float) -> void:
 	var o := _layer_origin(0.08)
@@ -502,13 +550,13 @@ func _draw_ground(view: Rect2) -> void:
 		var rx := rng.randf_range(x0, x1)
 		var rr := rng.randf_range(4.0, 14.0)
 		var side := rng.randf()
-		if side < 0.5 and (rx < SHAFT_X - 10.0 or rx > ROOMS_X + TOWER_W + 20.0):
+		if side < 0.5 and (rx < LEFT_EDGE - 10.0 or rx > ROOMS_X + TOWER_W + 20.0):
 			draw_circle(Vector2(rx, y), rr, Color("2a2238"))
 			draw_circle(Vector2(rx - rr * 0.3, y - rr * 0.3), rr * 0.45, Color("4a3e5a"))
 			if rr > 11.0:
 				draw_rect(Rect2(Vector2(rx + rr * 0.2, y - 2.0), Vector2(3, 3)), Color(0.5, 1.0, 0.9, 0.5 + 0.3 * sin(t * 2.0 + rx)))
 		var bx := rng.randf_range(x0, x1)
-		if bx < SHAFT_X - 20.0 or bx > ROOMS_X + TOWER_W + 30.0:
+		if bx < LEFT_EDGE - 20.0 or bx > ROOMS_X + TOWER_W + 30.0:
 			draw_line(Vector2(bx - 6, y + 14), Vector2(bx + 6, y + 12), Color("6a6050"), 2.0)
 	# surface: soil lip, grass, glowing flowers and mushrooms
 	draw_rect(Rect2(x0, gy - 2.0, x1 - x0, 14.0), Color("2a1e22"))
@@ -520,7 +568,7 @@ func _draw_ground(view: Rect2) -> void:
 		var hv := _h(int(gxx / 8.0), 41.0)
 		if hv > 0.45:
 			draw_rect(Rect2(gxx, gy - 8.0 - 4.0 * hv, 2.0, 4.0 * hv), Color("4a9a5a"))
-		if hv > 0.86 and (gxx < SHAFT_X - 16.0 or gxx > GATE_X + 8.0):
+		if hv > 0.86 and (gxx < LEFT_EDGE - 16.0 or gxx > GATE_X + 8.0):
 			var fc: Color = [Color("8ab0ff"), Color("c08aff"), Color("ff8ac0"), Color("f0f0ff")][int(hv * 97.0) % 4]
 			draw_line(Vector2(gxx + 1.0, gy - 8.0), Vector2(gxx + 1.0, gy - 18.0), Color("2a6a3a"), 2.0)
 			draw_rect(Rect2(gxx - 2.0, gy - 22.0, 6.0, 5.0), fc)
@@ -534,11 +582,11 @@ func _draw_ground(view: Rect2) -> void:
 		draw_colored_polygon(PackedVector2Array([mp + Vector2(-11, -9), mp + Vector2(0, -19), mp + Vector2(11, -9)]), mc)
 		draw_rect(Rect2(mp + Vector2(-4, -15), Vector2(2, 2)), Color(1, 1, 1, 0.8))
 	# little fence beside the tower
-	for fx in range(-300, int(SHAFT_X) - 30, 18):
+	for fx in range(-300, int(LEFT_EDGE) - 30, 18):
 		draw_rect(Rect2(float(fx), gy - 26.0, 4.0, 20.0), Color("3a2a22"))
 		draw_rect(Rect2(float(fx), gy - 27.0, 4.0, 2.0), Color("6a4a36"))
-	draw_rect(Rect2(-300.0, gy - 22.0, SHAFT_X - 30.0 + 300.0, 3.0), Color("4a3428"))
-	draw_rect(Rect2(-300.0, gy - 14.0, SHAFT_X - 30.0 + 300.0, 3.0), Color("4a3428"))
+	draw_rect(Rect2(-300.0, gy - 22.0, LEFT_EDGE - 30.0 + 300.0, 3.0), Color("4a3428"))
+	draw_rect(Rect2(-300.0, gy - 14.0, LEFT_EDGE - 30.0 + 300.0, 3.0), Color("4a3428"))
 	# road leading from the gate into the dark world
 	draw_rect(Rect2(GATE_X, gy - 4.0, x1 - GATE_X + 20.0, 6.0), Color("3a3030"))
 	for rx in range(int(GATE_X), int(x1) + 40, 40):
@@ -571,31 +619,50 @@ func _dead_tree(p: Vector2, s: float) -> void:
 	draw_line(p + Vector2(-14, -55) * s, p + Vector2(-20, -82) * s, col, 2.0 * s)
 	draw_line(p + Vector2(11, -72) * s, p + Vector2(30, -78) * s, col, 2.0 * s)
 
+## Bricks come from one grey tile texture, tinted per room and repeated:
+## one draw call per wall instead of hundreds of rectangles each frame.
+static var _brick_tex: ImageTexture
+static var _shingle_tex: ImageTexture
+
+static func _make_tiles() -> void:
+	if _brick_tex != null:
+		return
+	var img := Image.create(60, 32, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	for row in range(2):
+		var off := 0 if row == 0 else 15
+		for bx in range(-1, 3):
+			var x0 := bx * 30 + off
+			var v := rng.randf()
+			var base := 0.84 if v > 0.3 else (0.78 if v > 0.12 else 0.9)
+			for y in range(row * 16, row * 16 + 16):
+				for x in range(x0, x0 + 30):
+					if x < 0 or x >= 60:
+						continue
+					var g := base
+					if y == row * 16 or x == x0:
+						g = 0.6
+					elif y == row * 16 + 1:
+						g = 1.0
+					img.set_pixel(x, y, Color(g, g, g))
+	_brick_tex = ImageTexture.create_from_image(img)
+	var sh := Image.create(10, 9, false, Image.FORMAT_RGBA8)
+	for y in range(9):
+		for x in range(10):
+			var g2 := 0.86
+			if x == 9:
+				g2 = 0.55
+			elif y == 0:
+				g2 = 1.0
+			elif y >= 6:
+				g2 = 0.62
+			sh.set_pixel(x, y, Color(g2, g2, g2))
+	_shingle_tex = ImageTexture.create_from_image(sh)
+
 func _draw_bricks(r: Rect2, base: Color) -> void:
-	draw_rect(r, base)
-	var row_h := 16.0
-	var rows := int(ceilf(r.size.y / row_h))
-	var mortar := base.darkened(0.3)
-	var hi := base.lightened(0.12)
-	for i in range(rows):
-		var y := r.position.y + float(i) * row_h
-		var off := 0.0 if i % 2 == 0 else 15.0
-		var x := r.position.x - 30.0 + off
-		var bi := 0
-		while x < r.end.x:
-			var bx0 := maxf(x, r.position.x)
-			var bx1 := minf(x + 30.0, r.end.x)
-			if bx1 - bx0 > 2.0:
-				var v := _h(int(x * 0.37) + i * 131 + int(r.position.y), 51.0)
-				if v > 0.7:
-					draw_rect(Rect2(bx0 + 1.0, y + 1.0, bx1 - bx0 - 2.0, row_h - 2.0), base.lightened(0.05))
-				elif v < 0.2:
-					draw_rect(Rect2(bx0 + 1.0, y + 1.0, bx1 - bx0 - 2.0, row_h - 2.0), base.darkened(0.08))
-				draw_rect(Rect2(bx0 + 1.0, y + 1.0, bx1 - bx0 - 2.0, 1.0), hi)
-				draw_rect(Rect2(bx0, y, 1.0, minf(row_h, r.end.y - y)), mortar)
-			x += 30.0
-			bi += 1
-		draw_rect(Rect2(r.position.x, y, r.size.x, 1.0), mortar)
+	_make_tiles()
+	draw_texture_rect(_brick_tex, r, true, Color(minf(base.r * 1.18, 1.0), minf(base.g * 1.18, 1.0), minf(base.b * 1.18, 1.0)))
 
 ## Warm interior: light falling from a hanging lantern, plank floor, beam.
 func _room_interior(rect: Rect2, wall: Color, accent: Color, seed: float) -> void:
@@ -649,7 +716,9 @@ func _draw_floor(level: int) -> void:
 		var b := Game.occupant(level, s)
 		if a != "" and a == b:
 			continue
-		var x := lr.position.x + float(s) * SLOT_W
+		if s == WING_SLOTS:
+			continue
+		var x := slot_x(s)
 		_partition(x, lr.position.y, lr.size.y - 8.0, a != "" or b != "")
 
 func _partition(x: float, y: float, h: float, solid: bool) -> void:
@@ -780,16 +849,8 @@ func _room_facade(rect: Rect2, accent: Color, seed: float) -> void:
 	# shingle awning under the ceiling
 	var roof := Color("4a2e7a").lerp(accent, 0.22)
 	var ay := rect.position.y + 5.0
-	draw_rect(Rect2(rect.position.x, ay, rect.size.x, 7.0), roof.darkened(0.35))
-	var sx := rect.position.x
-	var i := 0
-	while sx < rect.end.x:
-		var w := minf(10.0, rect.end.x - sx)
-		draw_rect(Rect2(sx, ay, w - 1.0, 6.0), roof if i % 2 == 0 else roof.lightened(0.08))
-		draw_rect(Rect2(sx, ay, w - 1.0, 1.0), roof.lightened(0.3))
-		draw_rect(Rect2(sx + 1.0, ay + 6.0, w - 3.0, 2.0), roof.darkened(0.2))
-		sx += 10.0
-		i += 1
+	_make_tiles()
+	draw_texture_rect(_shingle_tex, Rect2(rect.position.x, ay, rect.size.x, 9.0), true, roof.lightened(0.15))
 	if Season.festive():
 		draw_rect(Rect2(rect.position.x, ay - 2.0, rect.size.x, 3.0), Color("f4f8ff"))
 		var bx := rect.position.x + 6.0
@@ -798,9 +859,9 @@ func _room_facade(rect: Rect2, accent: Color, seed: float) -> void:
 			var on := sin(t * 3.0 + float(bi) * 1.7) > -0.3
 			var bc: Color = [Color("ff4050"), Color("50ff80"), Color("ffd040"), Color("50b0ff")][bi % 4]
 			var by := ay + 9.0 + sin(bx * 0.25) * 1.5
-			draw_rect(Rect2(bx, by, 3.0, 3.0), bc if on else bc.darkened(0.6))
 			if on:
-				DarkArt.glow(self, Vector2(bx + 1.5, by + 1.5), 5.0, bc, 0.35)
+				draw_rect(Rect2(bx - 1.5, by - 1.5, 6.0, 6.0), Color(bc.r, bc.g, bc.b, 0.3))
+			draw_rect(Rect2(bx, by, 3.0, 3.0), bc if on else bc.darkened(0.6))
 			bx += 14.0
 			bi += 1
 	# wisteria strands
@@ -851,8 +912,40 @@ func _draw_agents(view: Rect2) -> void:
 		var p := Vector2(float(a["x"]), Crowd.floor_y(int(a["level"])))
 		if not view.grow(60.0).has_point(p):
 			continue
+		if st == "sleep":
+			_draw_sleeper(a, p)
+			continue
 		var walking := st in ["walk", "to_lift", "outside", "return"] or (st == "idle" and absf(float(a["x"]) - float(a["target_x"])) > 1.0)
 		Races.draw(self, String(a["race"]), p, 1.45, t, float(a["facing"]), walking, float(int(a["id"])))
+
+## A tenant asleep in bed, with Z z z drifting up.
+func _draw_sleeper(a: Dictionary, p: Vector2) -> void:
+	var seed := float(int(a["id"]))
+	var bed := Rect2(p + Vector2(-22, -12), Vector2(44, 12))
+	draw_rect(bed.grow(1.5), Color("0c0810"))
+	draw_rect(bed, Color("6a4428"))
+	draw_rect(Rect2(bed.position + Vector2(0, -10), Vector2(4, 22)), Color("4a2e1c"))
+	draw_rect(Rect2(bed.position + Vector2(bed.size.x - 4.0, -6), Vector2(4, 18)), Color("4a2e1c"))
+	draw_rect(Rect2(bed.position + Vector2(4, -4), Vector2(10, 5)), Color("f0ecf8"))
+	# the sleeper, lying down
+	draw_set_transform(p + Vector2(-14, -9), -PI * 0.5, Vector2.ONE)
+	Races.draw(self, String(a["race"]), Vector2.ZERO, 1.2, 0.0, 1.0, false, seed)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var bc = a.get("color", null)
+	var blanket: Color = (bc as Color).lightened(0.25) if bc is Color else Color("8a5ab0")
+	var breathe := sin(t * 2.0 + seed) * 0.8
+	draw_rect(Rect2(bed.position + Vector2(10, -5 - breathe), Vector2(30, 6 + breathe)), blanket)
+	draw_rect(Rect2(bed.position + Vector2(10, -5 - breathe), Vector2(30, 1)), blanket.lightened(0.3))
+	# Z z z
+	for i in range(3):
+		var ph := fmod(t * 0.45 + float(i) / 3.0 + seed * 0.13, 1.0)
+		var zp := p + Vector2(-10 + ph * 14.0 + sin(ph * 6.0 + seed) * 3.0, -22 - ph * 34.0)
+		var zs := 3.0 + ph * 4.0
+		var za := sin(ph * PI)
+		var zc := Color(0.85, 0.9, 1.0, za)
+		draw_line(zp, zp + Vector2(zs, 0), zc, 1.5)
+		draw_line(zp + Vector2(zs, 0), zp + Vector2(0, zs), zc, 1.5)
+		draw_line(zp + Vector2(0, zs), zp + Vector2(zs, zs), zc, 1.5)
 
 func _draw_haunt(rect: Rect2, cond: float) -> void:
 	var a := (40.0 - cond) / 40.0
@@ -880,7 +973,8 @@ func _draw_construction(rect: Rect2, key: String) -> void:
 			waiting = idx >= Game.total_workers()
 			break
 		idx += 1
-	var bar := Rect2(rect.get_center() + Vector2(-60, 14), Vector2(120, 10))
+	var bw := minf(120.0, rect.size.x - 16.0)
+	var bar := Rect2(rect.get_center() + Vector2(-bw * 0.5, 14), Vector2(bw, 10))
 	draw_rect(bar, Color(0, 0, 0, 0.7))
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * prog, bar.size.y)), Color("b070ff"))
 	draw_rect(bar, Color("d8c0ff"), false, 1.0)
@@ -942,7 +1036,7 @@ func _roof_level() -> int:
 func _draw_roof() -> void:
 	var lvl := _roof_level()
 	var base_y := -float(lvl) * FLOOR_H
-	var x0 := SHAFT_X - 14.0
+	var x0 := ROOMS_X - WALL - 14.0
 	var x1 := ROOMS_X + TOWER_W + 14.0
 	var col := Color("3a3660")
 	var col2 := Color("4a2a7a")
@@ -996,9 +1090,9 @@ func _draw_roof() -> void:
 			var on := sin(t * 3.0 + float(li) * 1.3) > -0.3
 			var lc: Color = [Color("ff4050"), Color("50ff80"), Color("ffd040"), Color("50b0ff")][li % 4]
 			var ly := base_y - 8.0 + absf(sin(float(li) * 0.9)) * 3.0
-			draw_rect(Rect2(lx, ly, 3.0, 3.0), lc if on else lc.darkened(0.6))
 			if on:
-				DarkArt.glow(self, Vector2(lx + 1.5, ly + 1.5), 6.0, lc, 0.4)
+				draw_rect(Rect2(lx - 1.5, ly - 1.5, 6.0, 6.0), Color(lc.r, lc.g, lc.b, 0.3))
+			draw_rect(Rect2(lx, ly, 3.0, 3.0), lc if on else lc.darkened(0.6))
 			lx += 12.0
 			li += 1
 	# wisteria hanging from the battlement
@@ -1018,56 +1112,201 @@ func _draw_roof() -> void:
 	var font := ThemeDB.fallback_font
 	_text(font, Vector2(x0, base_y - 300.0), "Tap the sky to raise a new floor", HORIZONTAL_ALIGNMENT_CENTER, x1 - x0, 14, Color(1, 1, 1, 0.35 + 0.15 * sin(t * 2.0)))
 
+## Lift look per upgrade tier: 0 Bone Cage, 1 Oak, 2 Gothic Iron,
+## 3 Gilded, 4 Crystal, 5 Astral.
+static func lift_tier(level: int) -> int:
+	if level <= 1:
+		return 0
+	if level <= 3:
+		return 1
+	if level <= 5:
+		return 2
+	if level <= 7:
+		return 3
+	if level <= 9:
+		return 4
+	return 5
+
+const LIFT_STYLES := [
+	{"name": "Bone Cage", "shaft": "120e16", "rail": "d8ccb0", "car": "6a5a48", "car_d": "3a3028", "trim": "e8dcc0", "glass": "1a1210", "light": "ffb060"},
+	{"name": "Oak Lift", "shaft": "1a1410", "rail": "8a5a34", "car": "7a4a2a", "car_d": "4a2a16", "trim": "c08a4a", "glass": "2a1a10", "light": "ffc070"},
+	{"name": "Gothic Iron Lift", "shaft": "16141e", "rail": "6a6a7a", "car": "3a3a48", "car_d": "1e1e28", "trim": "9a9ab0", "glass": "1a2030", "light": "ffd080"},
+	{"name": "Gilded Lift", "shaft": "1e1018", "rail": "e0b040", "car": "7a1a2a", "car_d": "4a0a16", "trim": "f0c850", "glass": "2a0a14", "light": "ffe090"},
+	{"name": "Crystal Lift", "shaft": "120e24", "rail": "b080ff", "car": "4a2a8a", "car_d": "2a1a50", "trim": "e0c0ff", "glass": "6a4ab0", "light": "d0a0ff"},
+	{"name": "Astral Lift", "shaft": "080818", "rail": "7affd0", "car": "141a3a", "car_d": "0a0c20", "trim": "a0fff0", "glass": "1a2a5a", "light": "7affd0"},
+]
+
 func _draw_lift() -> void:
+	var tier := lift_tier(Game.lift_level)
+	var st: Dictionary = LIFT_STYLES[tier]
+	var shaft_c := Color(String(st["shaft"]))
+	var rail := Color(String(st["rail"]))
+	var trim := Color(String(st["trim"]))
+	var light := Color(String(st["light"]))
 	var y_top := -float(Game.top + 1) * FLOOR_H
 	var y_bot := -float(Game.bottom) * FLOOR_H
 	var shaft := Rect2(SHAFT_X, y_top, SHAFT_W, y_bot - y_top)
-	draw_rect(shaft, Color("0e0a12"))
-	draw_line(Vector2(SHAFT_X + 6.0, y_top), Vector2(SHAFT_X + 6.0, y_bot), DarkArt.BONE.darkened(0.4), 2.0)
-	draw_line(Vector2(SHAFT_X + SHAFT_W - 6.0, y_top), Vector2(SHAFT_X + SHAFT_W - 6.0, y_bot), DarkArt.BONE.darkened(0.4), 2.0)
+	draw_rect(shaft, shaft_c)
+	# back wall pattern per tier
+	if tier >= 2:
+		var yy := y_top
+		while yy < y_bot:
+			draw_rect(Rect2(SHAFT_X + 10.0, yy, SHAFT_W - 20.0, 1.0), shaft_c.lightened(0.08))
+			yy += 16.0
+	if tier >= 4:
+		for i in range(int((y_bot - y_top) / 90.0)):
+			var sp := Vector2(SHAFT_X + 14.0 + _h(i, 121.0) * (SHAFT_W - 28.0), y_top + float(i) * 90.0 + 40.0)
+			var tw := 0.4 + 0.6 * sin(t * 2.0 + float(i))
+			draw_rect(Rect2(sp, Vector2(2, 2)), Color(light.r, light.g, light.b, 0.5 * tw))
+	# guide rails
+	for rx in [SHAFT_X + 5.0, SHAFT_X + SHAFT_W - 8.0]:
+		draw_rect(Rect2(rx, y_top, 3.0, y_bot - y_top), rail.darkened(0.3))
+		draw_rect(Rect2(rx, y_top, 1.0, y_bot - y_top), rail)
+		if tier == 0:
+			var by := y_top
+			while by < y_bot:
+				draw_rect(Rect2(rx - 1.0, by, 5.0, 3.0), rail)
+				by += 22.0
+	# floor landings and call lamps
 	for level in range(Game.bottom, Game.top + 1):
 		var fy := -float(level) * FLOOR_H
-		draw_rect(Rect2(SHAFT_X, fy - 6.0, SHAFT_W, 6.0), Color("1c1820"))
-		# call lamp: lit when someone waits on this floor
+		draw_rect(Rect2(SHAFT_X, fy - 6.0, SHAFT_W, 6.0), Color("2e2a4a"))
+		draw_rect(Rect2(SHAFT_X, fy - 6.0, SHAFT_W, 1.0), trim.darkened(0.2))
 		var lit := crowd.waiting_count(level) > 0
-		draw_rect(Rect2(SHAFT_X + SHAFT_W + 2.0, fy - 46.0, 6.0, 6.0), Color("ff9040") if lit else Color("3a2a30"))
+		var lamp := Rect2(SHAFT_X + SHAFT_W + 1.0, fy - 48.0, 7.0, 7.0)
+		draw_rect(lamp.grow(1.0), Color("0c0810"))
+		draw_rect(lamp, light if lit else Color("3a2a30"))
+		if lit:
+			draw_rect(lamp.grow(3.0), Color(light.r, light.g, light.b, 0.25))
+	# winch wheel at the top
+	var wheel := Vector2(SHAFT_X + SHAFT_W * 0.5, y_top - 10.0)
+	var pos := float(crowd.lift["pos"])
+	var spin := pos * 2.2
+	draw_circle(wheel, 15.0, Color("0c0810"))
+	draw_circle(wheel, 13.0, rail.darkened(0.2))
+	draw_circle(wheel, 9.0, shaft_c)
+	for k in range(6):
+		var ang := spin + float(k) * TAU / 6.0
+		draw_line(wheel, wheel + Vector2(cos(ang), sin(ang)) * 12.0, rail, 2.0)
+	draw_circle(wheel, 3.0, trim)
+	# the car
 	var lift: Dictionary = crowd.lift
-	var pos := float(lift["pos"])
 	var car_y := -pos * FLOOR_H - 8.0
-	var car := Rect2(SHAFT_X + 6.0, car_y - 74.0, SHAFT_W - 12.0, 74.0)
-	draw_line(Vector2(SHAFT_X + SHAFT_W * 0.5, y_top), car.position + Vector2(car.size.x * 0.5, 0), DarkArt.IRON, 1.5)
-	draw_rect(car, Color("3a2e2a"))
-	draw_rect(car.grow(-3.0), Color("1a1012"))
-	DarkArt.glow(self, car.get_center(), 18.0, Color("ffb060"), 0.25)
+	var car := Rect2(SHAFT_X + 8.0, car_y - 76.0, SHAFT_W - 16.0, 76.0)
+	var cable_c := Color("8a7a60") if tier < 2 else (Color("6a6a7a") if tier < 4 else light)
+	draw_line(Vector2(wheel.x - 3.0, wheel.y), Vector2(wheel.x - 3.0, car.position.y - 8.0), cable_c, 1.5)
+	draw_line(Vector2(wheel.x + 3.0, wheel.y), Vector2(wheel.x + 3.0, car.position.y - 8.0), cable_c, 1.0)
+	_draw_lift_car(car, tier, st)
+	# riders
 	var riders: Array = lift["riders"]
 	var i := 0
 	for id in riders:
 		var a := crowd._agent_by_id(int(id))
 		if a.is_empty():
 			continue
-		var px := car.position.x + 10.0 + float(i % 4) * 9.0
-		Races.draw(self, String(a["race"]), Vector2(px, car.end.y - 3.0), 1.05, t, 1.0, false, float(int(a["id"])))
+		var px := car.position.x + 9.0 + float(i % 4) * 8.0
+		Races.draw(self, String(a["race"]), Vector2(px, car.end.y - 4.0), 1.05, t, 1.0, false, float(int(a["id"])))
 		i += 1
 	# doors slide open while stopped
 	var open := clampf(float(lift["door"]) / 0.3, 0.0, 1.0) if float(lift["door"]) > 0.0 else 0.0
-	var half := car.size.x * 0.5 * (1.0 - open * 0.85)
-	draw_rect(Rect2(car.position, Vector2(half, car.size.y)), Color(0.35, 0.28, 0.25, 0.85))
-	draw_rect(Rect2(car.end.x - half, car.position.y, half, car.size.y), Color(0.35, 0.28, 0.25, 0.85))
-	draw_rect(car, DarkArt.BONE.darkened(0.2), false, 2.0)
-	for k in range(Game.lift_level):
-		_star(car.position + Vector2(8.0 + k * 8.0, -6.0), 3.0, Color("ffcc40"))
+	var inner := car.grow(-4.0)
+	inner.position.y += 6.0
+	inner.size.y -= 8.0
+	var half := inner.size.x * 0.5 * (1.0 - open * 0.88)
+	var door_c := Color(String(st["car"])).lightened(0.05)
+	if tier == 0:
+		# bone bars instead of doors
+		for k in range(5):
+			var bx := inner.position.x + 3.0 + float(k) * (inner.size.x - 6.0) / 4.0
+			if absf(bx - inner.get_center().x) > inner.size.x * 0.5 * open * 0.9:
+				draw_rect(Rect2(bx - 1.0, inner.position.y, 2.0, inner.size.y), trim)
+	else:
+		for side in [0, 1]:
+			var dr := Rect2(inner.position, Vector2(half, inner.size.y)) if side == 0 else Rect2(inner.end.x - half, inner.position.y, half, inner.size.y)
+			if dr.size.x < 1.0:
+				continue
+			draw_rect(dr, Color(door_c.r, door_c.g, door_c.b, 0.92))
+			draw_rect(Rect2(dr.position, Vector2(dr.size.x, 1.0)), trim)
+			if tier >= 3 and dr.size.x > 6.0:
+				draw_rect(Rect2(dr.position + Vector2(2, 6), Vector2(dr.size.x - 4.0, dr.size.y - 12.0)), trim.darkened(0.3), false, 1.0)
+			if tier >= 4 and dr.size.x > 6.0:
+				draw_rect(Rect2(dr.position + Vector2(3, 8), Vector2(dr.size.x - 6.0, 14.0)), Color(light.r, light.g, light.b, 0.35))
+	# level stars
+	for k in range(mini(Game.lift_level, 6)):
+		_star(car.position + Vector2(6.0 + k * 8.0, -16.0), 3.0, Color("ffcc40"))
+
+func _draw_lift_car(car: Rect2, tier: int, st: Dictionary) -> void:
+	var body := Color(String(st["car"]))
+	var body_d := Color(String(st["car_d"]))
+	var trim := Color(String(st["trim"]))
+	var glass := Color(String(st["glass"]))
+	var light := Color(String(st["light"]))
+	# glow from the car lamp
+	DarkArt.glow(self, car.get_center() + Vector2(0, -10), 34.0, light, 0.28)
+	# roof per tier
+	var rt := car.position
+	match tier:
+		0:
+			draw_rect(Rect2(rt + Vector2(-2, -6), Vector2(car.size.x + 4.0, 6.0)), trim)
+			DarkArt.prop(self, "skull", rt + Vector2(car.size.x * 0.5, 0), 0.8, t, Color.WHITE, 0.0)
+		1:
+			draw_colored_polygon(PackedVector2Array([rt + Vector2(-4, 0), rt + Vector2(car.size.x * 0.5, -12), rt + Vector2(car.size.x + 4.0, 0)]), body_d)
+			draw_line(rt + Vector2(-4, 0), rt + Vector2(car.size.x * 0.5, -12), trim, 1.0)
+		2:
+			draw_rect(Rect2(rt + Vector2(-3, -5), Vector2(car.size.x + 6.0, 5.0)), body_d)
+			draw_arc(rt + Vector2(car.size.x * 0.5, 0), car.size.x * 0.4, PI, TAU, 10, trim, 2.0)
+			for k in range(3):
+				draw_rect(Rect2(rt + Vector2(4.0 + k * (car.size.x - 12.0) / 2.0, -10), Vector2(4, 6)), trim)
+		3:
+			draw_colored_polygon(PackedVector2Array([rt + Vector2(-4, 0), rt + Vector2(car.size.x * 0.5, -16), rt + Vector2(car.size.x + 4.0, 0)]), body_d)
+			draw_polyline(PackedVector2Array([rt + Vector2(-4, 0), rt + Vector2(car.size.x * 0.5, -16), rt + Vector2(car.size.x + 4.0, 0)]), trim, 2.0)
+			draw_circle(rt + Vector2(car.size.x * 0.5, -18), 3.0, trim)
+		4:
+			for k in range(3):
+				var cx := rt.x + 6.0 + float(k) * (car.size.x - 12.0) / 2.0
+				var h := 10.0 if k != 1 else 16.0
+				draw_colored_polygon(PackedVector2Array([Vector2(cx - 4.0, rt.y), Vector2(cx, rt.y - h), Vector2(cx + 4.0, rt.y)]), trim)
+				draw_line(Vector2(cx, rt.y - h), Vector2(cx - 2.0, rt.y), Color.WHITE, 1.0)
+		5:
+			var rc := rt + Vector2(car.size.x * 0.5, -8)
+			draw_arc(rc, 12.0 + sin(t * 2.0) * 1.5, 0.0, TAU, 16, Color(light.r, light.g, light.b, 0.8), 1.5)
+			draw_arc(rc, 6.0, t, t + PI * 1.4, 10, trim, 1.5)
+			draw_circle(rc, 2.5, Color.WHITE)
+	# body
+	draw_rect(car.grow(1.5), Color("0c0810"))
+	draw_rect(car, body)
+	draw_rect(Rect2(car.position, Vector2(car.size.x, 2.0)), trim)
+	draw_rect(Rect2(car.position.x, car.end.y - 4.0, car.size.x, 4.0), body_d)
+	draw_rect(Rect2(car.position.x, car.end.y - 4.0, car.size.x, 1.0), trim.darkened(0.2))
+	draw_rect(car.grow(-4.0), glass)
+	# side pillars
+	for x in [car.position.x, car.end.x - 3.0]:
+		draw_rect(Rect2(x, car.position.y, 3.0, car.size.y), body_d)
+		draw_rect(Rect2(x, car.position.y, 1.0, car.size.y), trim)
+	if tier >= 3:
+		# chandelier
+		var cc := car.position + Vector2(car.size.x * 0.5, 8)
+		draw_rect(Rect2(cc + Vector2(-6, 0), Vector2(12, 2)), trim)
+		for k in range(3):
+			draw_rect(Rect2(cc + Vector2(-5 + k * 5, -3), Vector2(1, 3)), Color(1.0, 0.9, 0.6))
+	else:
+		var lp := car.position + Vector2(car.size.x * 0.5, 9)
+		draw_rect(Rect2(lp - Vector2(2, 3), Vector2(4, 5)), light)
 
 func _draw_tower_frame() -> void:
 	var y_top := -float(Game.top + 1) * FLOOR_H
 	var y_bot := -float(Game.bottom) * FLOOR_H
-	var x0 := SHAFT_X - WALL
+	var x0 := ROOMS_X - WALL
 	var x1 := ROOMS_X + TOWER_W
 	var col := Color("3a3660")
 	draw_rect(Rect2(x0, y_top, WALL, y_bot - y_top), col)
 	draw_rect(Rect2(x0, y_top, 2.0, y_bot - y_top), Color("6a62a0"))
 	draw_rect(Rect2(x1, y_top, WALL, -FLOOR_H - y_top + 30.0), col)
 	draw_rect(Rect2(x1, 0.0, WALL, y_bot), col)
-	draw_rect(Rect2(SHAFT_X + SHAFT_W, y_top, ROOMS_X - SHAFT_X - SHAFT_W, y_bot - y_top), col)
+	# stone pillars on both sides of the central lift
+	for px in [ROOMS_X + WING_W, SHAFT_X + SHAFT_W]:
+		draw_rect(Rect2(px, y_top, (LIFT_GAP - SHAFT_W) * 0.5, y_bot - y_top), col)
+		draw_rect(Rect2(px, y_top, 1.0, y_bot - y_top), Color("6a62a0"))
 	# buttresses every few floors
 	for level in range(Game.bottom, Game.top + 1):
 		if level <= 0:
@@ -1156,6 +1395,115 @@ func _draw_festive_ground(view: Rect2) -> void:
 	draw_rect(Rect2(sm + Vector2(-8, -36), Vector2(16, 3)), Color("1a1a2a"))
 	draw_rect(Rect2(sm + Vector2(-5, -45), Vector2(10, 9)), Color("1a1a2a"))
 	draw_rect(Rect2(sm + Vector2(-8, -21), Vector2(16, 3)), Color("c02838"))
+
+## A cursed train full of monsters rumbling through a tunnel below the
+## deepest crypt, back and forth.
+const TRAIN_PERIOD := 26.0
+const TRAIN_CAR := 120.0
+
+func _draw_ghost_train(view: Rect2) -> void:
+	var ty := float(-Game.bottom) * FLOOR_H + 210.0
+	if ty - 90.0 > view.end.y or ty + 40.0 < view.position.y:
+		return
+	var x0 := view.position.x - 20.0
+	var x1 := view.end.x + 20.0
+	# tunnel
+	draw_rect(Rect2(x0, ty - 86.0, x1 - x0, 100.0), Color("0c0a16"))
+	draw_rect(Rect2(x0, ty - 92.0, x1 - x0, 6.0), Color("2a2440"))
+	draw_rect(Rect2(x0, ty + 14.0, x1 - x0, 8.0), Color("1a1626"))
+	var ax := floorf(x0 / 160.0) * 160.0
+	while ax < x1:
+		draw_arc(Vector2(ax + 80.0, ty + 4.0), 84.0, PI * 1.08, PI * 1.92, 14, Color("221e34"), 6.0)
+		draw_rect(Rect2(ax + 76.0, ty - 74.0, 8.0, 10.0), Color("1a1830"))
+		var fl := DarkArt.flicker(t, ax)
+		draw_rect(Rect2(ax + 78.0, ty - 72.0, 4.0, 6.0), Color(0.5, 1.0, 0.7, 0.8 * fl))
+		ax += 160.0
+	# rails and ties
+	var sx := floorf(x0 / 16.0) * 16.0
+	while sx < x1:
+		draw_rect(Rect2(sx, ty + 6.0, 10.0, 4.0), Color("3a2a1e"))
+		sx += 16.0
+	draw_rect(Rect2(x0, ty + 4.0, x1 - x0, 2.0), Color("8a8aa0"))
+	# the train
+	var cycle := fmod(t, TRAIN_PERIOD * 2.0)
+	var dir := 1.0 if cycle < TRAIN_PERIOD else -1.0
+	var ph := fmod(cycle, TRAIN_PERIOD) / TRAIN_PERIOD
+	var span := 2600.0
+	var cars := 5
+	var length := TRAIN_CAR * float(cars)
+	var head := -900.0 + ph * (span + length) if dir > 0.0 else 1700.0 + 900.0 - ph * (span + length)
+	if head + length < x0 - 200.0 and dir > 0.0:
+		return
+	var bob := sin(t * 18.0) * 0.8
+	for i in range(cars):
+		var cx := head - dir * float(i) * TRAIN_CAR
+		var r := Rect2(cx - TRAIN_CAR * 0.5 + 4.0, ty - 56.0 + bob, TRAIN_CAR - 8.0, 52.0)
+		if r.end.x < x0 or r.position.x > x1:
+			continue
+		if i == 0:
+			_train_engine(r, dir)
+		else:
+			_train_car(r, i)
+		# wheels
+		for wx in [r.position.x + 18.0, r.end.x - 18.0]:
+			draw_circle(Vector2(wx, ty + 1.0), 8.0, Color("0c0810"))
+			draw_circle(Vector2(wx, ty + 1.0), 6.0, Color("4a4458"))
+			var ang := t * 12.0 * dir
+			draw_line(Vector2(wx, ty + 1.0), Vector2(wx, ty + 1.0) + Vector2(cos(ang), sin(ang)) * 5.0, Color("b0a8c0"), 2.0)
+		if i > 0:
+			draw_rect(Rect2(cx + dir * (TRAIN_CAR * 0.5 - 6.0) - 6.0, ty - 16.0 + bob, 12.0, 3.0), Color("2a2438"))
+
+func _train_engine(r: Rect2, dir: float) -> void:
+	draw_rect(r.grow(1.5), Color("0c0810"))
+	draw_rect(r, Color("2a2238"))
+	draw_rect(Rect2(r.position, Vector2(r.size.x, 3.0)), Color("6a5a8a"))
+	var front := r.end.x if dir > 0.0 else r.position.x
+	var back := r.position.x if dir > 0.0 else r.end.x
+	# cab
+	var cab := Rect2(minf(back, back + dir * 40.0) if dir > 0.0 else back - 40.0, r.position.y - 16.0, 40.0, 24.0)
+	draw_rect(cab.grow(1.5), Color("0c0810"))
+	draw_rect(cab, Color("3a2e4e"))
+	draw_rect(Rect2(cab.position + Vector2(10, 5), Vector2(18, 10)), Color(0.5, 1.0, 0.7, 0.9))
+	# chimney with purple smoke
+	var chx := front - dir * 30.0
+	draw_rect(Rect2(chx - 6.0, r.position.y - 22.0, 12.0, 22.0), Color("1a1424"))
+	draw_rect(Rect2(chx - 9.0, r.position.y - 26.0, 18.0, 5.0), Color("4a3a6a"))
+	for k in range(5):
+		var sp := fmod(t * 0.9 + float(k) * 0.2, 1.0)
+		var pos := Vector2(chx - dir * sp * 70.0, r.position.y - 30.0 - sp * 40.0)
+		draw_circle(pos, 5.0 + sp * 9.0, Color(0.55, 0.35, 0.8, 0.45 * (1.0 - sp)))
+	# skull face headlamp with a green beam
+	var face := Vector2(front - dir * 8.0, r.get_center().y)
+	var beam := PackedVector2Array([face, face + Vector2(dir * 160.0, -26.0), face + Vector2(dir * 160.0, 26.0)])
+	draw_colored_polygon(beam, Color(0.5, 1.0, 0.7, 0.12))
+	DarkArt.glow(self, face, 22.0, Color("7affb0"), 0.5)
+	draw_circle(face, 11.0, Color("0c0810"))
+	draw_circle(face, 9.5, DarkArt.BONE)
+	draw_circle(face + Vector2(-3.5, -2), 2.5, Color("120a14"))
+	draw_circle(face + Vector2(3.5, -2), 2.5, Color("120a14"))
+	draw_rect(Rect2(face + Vector2(-1.5, -2), Vector2(1.5, 1.5)), Color("7affb0"))
+	draw_rect(Rect2(face + Vector2(2.5, -2), Vector2(1.5, 1.5)), Color("7affb0"))
+	draw_rect(Rect2(face + Vector2(-4, 4), Vector2(8, 3)), Color("d8ccb0"))
+	# bone cow-catcher
+	for k in range(4):
+		var by := r.end.y - 4.0 - float(k) * 5.0
+		draw_line(Vector2(front, by), Vector2(front + dir * (14.0 - float(k) * 3.0), r.end.y + 2.0), DarkArt.BONE, 2.0)
+
+func _train_car(r: Rect2, i: int) -> void:
+	draw_rect(r.grow(1.5), Color("0c0810"))
+	draw_rect(r, Color("3a1a2a") if i % 2 == 0 else Color("2a1a3a"))
+	draw_rect(Rect2(r.position, Vector2(r.size.x, 3.0)), Color("8a5a9a"))
+	draw_rect(Rect2(r.position.x, r.end.y - 6.0, r.size.x, 6.0), Color("1a1020"))
+	# windows with monster passengers
+	var folk := Races.unlocked(Game.tower_level)
+	for w in range(3):
+		var wr := Rect2(r.position.x + 8.0 + float(w) * (r.size.x - 16.0) / 3.0, r.position.y + 8.0, (r.size.x - 16.0) / 3.0 - 6.0, 28.0)
+		draw_rect(wr, Color(0.35, 0.9, 0.6, 0.35))
+		if not folk.is_empty():
+			var id := String(folk[(i * 7 + w * 3 + int(Game.tower_level)) % folk.size()])
+			Races.draw(self, id, Vector2(wr.get_center().x, wr.end.y + 6.0), 0.95, t, 1.0, false, float(i * 3 + w))
+		draw_rect(wr, Color("0c0810"), false, 1.5)
+	draw_rect(Rect2(r.position.x, r.position.y + 38.0, r.size.x, 2.0), Color("c8a040"))
 
 func _draw_fog(view: Rect2) -> void:
 	for f in _fog:

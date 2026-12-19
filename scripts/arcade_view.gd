@@ -127,6 +127,9 @@ func _gui_input(ev: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+	var si := PixelUI.safe_insets(self)
+	header.offset_top = 10 + si.x
+	header.offset_bottom = 150 + si.x
 	canvas.t = t
 	if mode == "lobby":
 		var eta := Game.arcade_eta()

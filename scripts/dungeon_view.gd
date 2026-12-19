@@ -26,6 +26,7 @@ var actions: HBoxContainer
 var door_buttons: Array[Button] = []
 ## 720x1280 layer kept centred on screen so buttons sit exactly on the art.
 var stage: Control
+var _cam: Camera2D
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -44,6 +45,7 @@ func _ready() -> void:
 	canvas = DungeonCanvas.new()
 	vp.add_child(canvas)
 	var cam := Camera2D.new()
+	_cam = cam
 	cam.position = Vector2(360, 640)
 	cam.zoom = Vector2(0.5, 0.5)
 	canvas.add_child(cam)
@@ -107,6 +109,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	t += delta
 	stage.position = ((size - stage.size) * 0.5).round()
+	var centred := stage.position.y
+	stage.position.y = maxf(stage.position.y, PixelUI.safe_insets(self).x - 6.0)
+	# move the pixel scene with the stage so doors stay under their buttons
+	_cam.position.y = 640.0 - (stage.position.y - centred)
 	shake = maxf(0.0, shake - delta * 3.0)
 	hero_lunge = maxf(0.0, hero_lunge - delta * 4.0)
 	monster_hit = maxf(0.0, monster_hit - delta * 3.0)

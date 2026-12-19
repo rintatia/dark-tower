@@ -51,23 +51,27 @@ func _initialize() -> void:
 	# --- start state
 	check(g.top == 1 and g.bottom == -1, "starting tower should be B1..L1")
 	check(g.mana_supply >= 8.0 and g.blood_supply >= 8.0, "starter utilities supply mana and blood")
-	check(g.income_rate > 0.0, "starter tower earns income")
+	check(g.income_rate + g.rent_rate > 0.0, "starter tower earns income")
 	check(g.quests.size() == 3, "three quests active")
 	check(g.market_stock.size() == 6, "market has stock")
 
 	# --- unlock gating and placement
 	check(g.can_place("vampire_crypt", 1, 2).begins_with("Unlocks"), "locked building must be refused")
 	check(g.can_place("mana_well", 1, 4) != "", "utility not above ground")
-	check(g.can_place("cultist_cell", 1, 1) != "", "occupied unit refused (cell is 2 wide)")
+	check(g.can_place("cultist_cell", 1, 1) != "", "occupied unit refused (homes are 3 wide)")
+	check(g.room_width("cultist_cell") == 3 and g.room_width("lich_penthouse") == 3, "all homes are 3 units wide")
+	check(g.can_place("apothecary", 1, 1) != "", "shops may not go left of the lift")
+	check(g.can_place("cultist_cell", 1, 3) != "", "homes may not go right of the lift")
 	check(g.can_place("tavern", 1, 10) == "Too wide for this slot", "3-wide room must not fit in last 2 units")
-	check(g.place_room("tavern", 1, 2), "tavern fits in units 3-5")
-	check(g.occupant(1, 4) == g.key_of(1, 2), "tavern covers 3 units")
+	check(g.place_room("tavern", 1, 3), "tavern fits right of the lift")
+	check(g.occupant(1, 5) == g.key_of(1, 3), "tavern covers 3 units")
 	run_steps(g, 12.0)
 	check(g.jobs.is_empty(), "tavern finished")
 	var cell: Dictionary = g.rooms[g.key_of(1, 0)]
-	check(g.synergy_count(cell) == 1, "cultist cell likes the adjacent tavern")
-	check(g.place_room("apothecary", 1, 5), "1-unit apothecary fits the last unit")
+	check(g.synergy_count(cell) == 1, "cultist cell likes the tavern across the lift")
+	check(g.place_room("apothecary", 1, 11), "1-unit apothecary fits the last unit")
 	check(float(g.stats.get("built_cat_commerce", 0.0)) >= 1.0, "build stats tracked")
+	check(g.MAX_STARS == 5 and g.max_room_lvl() <= 5, "rooms top out at 5 stars")
 
 	# --- XP and levels unlock buildings
 	var lvl0: int = g.tower_level
@@ -84,7 +88,7 @@ func _initialize() -> void:
 	check(g.floor_cost() < 2000, "floors stay affordable early (unlimited climb)")
 
 	# --- emergencies
-	var key: String = g.key_of(1, 2)
+	var key: String = g.key_of(1, 3)
 	g.trigger_emergency(key, "hellfire")
 	g.recompute()
 	check(float(g.room_income[key]) == 0.0, "emergency stops income")
@@ -244,7 +248,7 @@ func _initialize() -> void:
 				x_mg.tap(x_tp)
 				x_mg.drag(x_tp)
 			x_steps += 1
-		check(x_mg.over or x_gid == "coffin_stack" or x_gid == "flappy_bat" or x_gid == "bone_serpent", "%s ends (x_steps %d)" % [x_gid, x_steps])
+		check(x_mg.over or x_gid == "coffin_stack" or x_gid == "flappy_bat" or x_gid == "bone_serpent" or x_gid == "chess", "%s ends (x_steps %d)" % [x_gid, x_steps])
 		check(int(x_mg.score) >= 0, "%s score valid" % x_gid)
 	# pipe puzzles are always x_solvable (unrotate and check flow)
 	for x_sd in range(30):
@@ -306,6 +310,13 @@ func _initialize() -> void:
 
 	check(AG.unlock_level("bat_swat") == 1 and AG.unlock_level("bone_serpent") > AG.unlock_level("pipe_connect"), "arcade games open with tower level")
 
+	# chess: legal moves exist and random play stays legal
+	var x_ch = AG.make("chess")
+	x_ch.start(3)
+	check(x_ch.legal(x_ch.b, 0).size() == 20, "chess opening has 20 legal moves")
+	var x_t3 = AG.make("tic_tac_toe")
+	check(x_t3.winner([1, 1, 1, 0, 0, 0, 0, 0, 0]) == 1 and x_t3.winner([1, 2, 1, 1, 2, 2, 2, 1, 1]) == 3, "tic-tac-toe judge")
+
 	# --- folk variety grows with tower level
 	check(Races.ALL.size() >= 130, "130+ folk (%d)" % Races.ALL.size())
 	check(Races.unlocked(1).size() >= 6, "some folk at level 1")
@@ -317,6 +328,45 @@ func _initialize() -> void:
 		check(Races.unlock_level(x_v) <= 3, "visitor respects level")
 		var x_h := Races.pick_for_home("wraith_hall", x_rng, 3)
 		check(Races.unlock_level(x_h) <= 3, "tenant respects level")
+
+	# --- renting dwellings
+	var x_dw := ""
+	for x_k in g.rooms:
+		if g.is_dwelling(g.rooms[x_k]) and g.is_finished(g.rooms[x_k]):
+			x_dw = String(x_k)
+			break
+	check(x_dw != "", "a finished dwelling exists for rent tests")
+	if x_dw != "":
+		var x_r: Dictionary = g.rooms[x_dw]
+		x_r.erase("lease")
+		g._ensure_lease(x_r)
+		check(not g.lease_of(x_r).is_empty(), "dwellings start with a tenant")
+		check(g.rent_amount(x_r) > 0, "rent has a price")
+		check(not g.evict(x_dw), "cannot evict a tenant who pays")
+		var x_l: Dictionary = g.lease_of(x_r)
+		x_l["trust"] = 0.0
+		var x_g0: float = g.gold
+		g._tick_leases(float(g.RENT_SCHEDULES[0]["secs"]) + 1.0)
+		check(int(x_l["late"]) == 1 and int(x_l["owed"]) > 0, "missed rent becomes debt")
+		check(g.evict(x_dw), "can evict a tenant who owes rent")
+		check(g.lease_of(x_r).is_empty(), "room is vacant after eviction")
+		g.open_for_rent(x_dw, 0)
+		g._tick_leases(60.0)
+		check(g.applicants(x_dw).size() >= 1, "listed room gets applicants")
+		check(g.accept_tenant(x_dw, 0), "accept an applicant")
+		var x_l2: Dictionary = g.lease_of(x_r)
+		x_l2["trust"] = 1.0
+		x_g0 = g.gold
+		g._tick_leases(float(g.RENT_SCHEDULES[0]["secs"]) + 1.0)
+		check(g.gold > x_g0 and int(x_l2["paid"]) == 1, "reliable tenant pays rent")
+		g.set_rent_schedule(x_dw, 2)
+		check(int(g.lease_of(x_r)["sched"]) == 2, "billing schedule can change")
+		x_l2["trust"] = 0.0
+		g._tick_leases(2000.0)
+		check(g.lease_of(x_r).is_empty(), "tenant flees after 3 missed bills")
+		var x_snap: Dictionary = g.serialize()
+		x_snap["saved_unix"] = Time.get_unix_time_from_system()
+		check(g.deserialize(JSON.parse_string(JSON.stringify(x_snap))), "save with leases loads")
 
 	# --- winter festival gift: once per season
 	Season.force = 1

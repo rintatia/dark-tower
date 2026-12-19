@@ -30,19 +30,46 @@ func _build() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
+	# background music: a pre-rendered Ogg loop (tools/gen_music.py)
 	_ambient = AudioStreamPlayer.new()
 	add_child(_ambient)
-	var amb := _make(4.0, func(tt: float) -> float:
-		var drone := sin(tt * TAU * 55.0) * 0.5 + sin(tt * TAU * 82.5) * 0.3 + sin(tt * TAU * 27.5) * 0.4
-		var swell := 0.6 + 0.4 * sin(tt * TAU * 0.25)
-		return drone * swell * 0.08 + (randf() * 2.0 - 1.0) * 0.015)
-	amb.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	amb.loop_begin = 0
-	amb.loop_end = int(4.0 * RATE) - 2
-	_ambient.stream = amb
-	_ambient.volume_db = -8.0
-	if DisplayServer.get_name() != "headless":
+	var st := load(MUSIC_PATH) as AudioStreamOggVorbis
+	if st != null:
+		st.loop = true
+		_ambient.stream = st
+		_ambient.volume_db = -7.0
+	_load_settings()
+	_update_music()
+
+const MUSIC_PATH := "res://art/music/bgm_waltz.ogg"
+const SETTINGS := "user://settings.cfg"
+var music_on: bool = true
+
+func _load_settings() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(SETTINGS) == OK:
+		music_on = bool(cf.get_value("audio", "music", true))
+		muted = bool(cf.get_value("audio", "muted", false))
+
+func _save_settings() -> void:
+	var cf := ConfigFile.new()
+	cf.set_value("audio", "music", music_on)
+	cf.set_value("audio", "muted", muted)
+	cf.save(SETTINGS)
+
+func _update_music() -> void:
+	if _ambient == null or _ambient.stream == null:
+		return
+	var want := music_on and not muted and DisplayServer.get_name() != "headless"
+	if want and not _ambient.playing:
 		_ambient.play()
+	elif not want and _ambient.playing:
+		_ambient.stop()
+
+func set_music(on: bool) -> void:
+	music_on = on
+	_save_settings()
+	_update_music()
 
 ## Silent frames after every sound. Godot's mixer interpolates with the next
 ## sample, so without padding it reads past the buffer end; strict Android
@@ -75,8 +102,5 @@ func play(name: String) -> void:
 
 func set_muted(m: bool) -> void:
 	muted = m
-	if _ambient:
-		if m:
-			_ambient.stop()
-		elif DisplayServer.get_name() != "headless":
-			_ambient.play()
+	_save_settings()
+	_update_music()
