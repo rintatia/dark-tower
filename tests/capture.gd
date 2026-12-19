@@ -71,6 +71,9 @@ func _ready() -> void:
 		["quests", -3.0 * 130.0, "quests"],
 		["dungeon", -3.0 * 130.0, "dungeon"],
 		["arcade", -3.0 * 130.0, "arcade"],
+		["brew", -3.0 * 130.0, "brew"],
+		["seeds", -3.0 * 130.0, "seeds"],
+		["closeup", -2.5 * 130.0, "closeup"],
 		["game_bat_swat", -3.0 * 130.0, "game:bat_swat"],
 		["game_soul_catcher", -3.0 * 130.0, "game:soul_catcher"],
 		["game_rune_memory", -3.0 * 130.0, "game:rune_memory"],
@@ -131,6 +134,20 @@ func _process(_d: float) -> void:
 			"quests": hud._open("quests", 0)
 			"dungeon": hud.open_dungeon()
 			"arcade": hud.open_arcade()
+			"brew":
+				hud._brew_tab = "alchemy"
+				hud._open("cauldron")
+			"seeds":
+				hud._market_tab = "seeds"
+				hud._open("market")
+			"closeup":
+				cam.zoom = Vector2(1.0, 1.0)
+				cam.position = Vector2(150, -2.0 * 130.0)
+				for ag in tv.crowd.agents:
+					if String(ag["state"]) == "idle":
+						tv.crowd.emote(ag, ["happy", "sad", "confused", "angry", "note", "coin"][int(ag["id"]) % 6])
+				if not tv.crowd.agents.is_empty():
+					tv.crowd.agents[0]["offer"] = true
 			"levelup":
 				Game.ensure_endless(36)
 				hud._show_levelup({"level": 36, "unlocked": ["lv36_0", "lv36_1", "witch_loft_t3", "tavern_t4"]})

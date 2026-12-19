@@ -63,6 +63,26 @@ const ICONS := {
 	"menu": [
 		"..........", "kkkkkkkkkk", "kwwwwwwwwk", "kkkkkkkkkk", "..........",
 		"kkkkkkkkkk", "kwwwwwwwwk", "kkkkkkkkkk", "kwwwwwwwwk", "kkkkkkkkkk"],
+	"pumpkin": [
+		"....kGk...", "...kkGkk..", ".kkoookkk.", "kooyoooyok", "kooooooooo", "kooyooyook", "koooyyoook", "kooooooooo", ".kooooook.", "..kkkkkk.."],
+	"berry": [
+		"....kGk...", "...kGGk...", "..kGk.k...", ".kpk.kpk..", "kpwpkkpwpk", "kpppkkpppk", ".kpk..kpk.", "..k.kpk.k.", "...kpwpk..", "....kkk..."],
+	"wheat": [
+		"....ky....", "...kyyk...", "..kyykyk..", "...kyyk...", "..kyykyk..", "...kyyk...", "....kGk...", "....kGk...", "....kGk...", "....kkk..."],
+	"potato": [
+		"..........", "..kkkkk...", ".knnnnnk..", "knnwnnnnk.", "knnnnnwnnk", "knnnnnnnnk", ".knnwnnnk.", "..knnnnk..", "...kkkk...", ".........."],
+	"pepper": [
+		"......kGk.", ".....kGGk.", "....kwwk..", "...kwwwk..", "..kwwwwk..", ".kwwkwwk..", ".kwwwwk...", "kwwwwk....", "kwkwk.....", ".kk......."],
+	"bowl": [
+		"..k.k.k...", "...k.k....", "kkkkkkkkkk", "kooooooooo", "kwkkkkkkwk", ".kwwwwwwk.", ".knnnnnnk.", "..knnnnk..", "...kkkk...", ".........."],
+	"cup": [
+		"...k.k....", "....k.....", ".kkkkkkk..", ".kooooookk", ".kwwwwwkwk", ".kwwwwwkwk", ".kwwwwwkk.", "..kwwwk...", ".kkkkkkk..", ".........."],
+	"pie": [
+		"..........", "...kkkk...", ".kkooookk.", "kooyooyook", "kooooooooo", "kwkwkwkwkk", "knnnnnnnnk", ".knnnnnnk.", "..kkkkkk..", ".........."],
+	"bread": [
+		"..........", "..kkkkkk..", ".kyyyyyyk.", "kyykyykyyk", "kyyyyyyyyk", "knnnnnnnnk", "knnnnnnnnk", ".kkkkkkkk.", "..........", ".........."],
+	"candy": [
+		"...kkkk...", "..kwwwwk..", ".kwkwwkwk.", ".kwwwwwwk.", ".kwkkkkwk.", "..kwwwwk..", "...kkkk...", "...krwk...", "...kwrk...", "...kkkk..."],
 	"arcade": [
 		"....kk....", "...kwrk...", "...krrk...", "....kk....", "....kk....",
 		"kkkkkkkkkk", "kPPPPPPyyk", "kPrPPPPyyk", "kPPPPPPPPk", "kkkkkkkkkk"],

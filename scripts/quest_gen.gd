@@ -67,6 +67,8 @@ static func generate(g: Node, rng: RandomNumberGenerator, avoid: Array) -> Dicti
 	var options: Array = ["build_cat", "build_id", "floor", "residents", "income", "collect", "craft", "dungeon", "repair", "upgrade", "arcade", "harvest"]
 	if lvl >= 3:
 		options.append_array(["depth", "boss", "respond", "craft_rare", "rent", "sell"])
+	if lvl >= 2:
+		options.append_array(["cook", "cook"])
 	# difficulty grows with tower level and quests already done (capped so it
 	# never becomes a wall); rewards grow with it
 	var done: int = int(g.quests_done)
@@ -141,6 +143,18 @@ static func generate(g: Node, rng: RandomNumberGenerator, avoid: Array) -> Dicti
 			var ce := clampi(1 + int(float(lvl) / 8.0), 1, 5)
 			_stat(q, g, "responds", ce, "Handle %d emergenc%s" % [ce, "y" if ce == 1 else "ies"])
 			q["flavor"] = "Chaos is coming. When it does, be there."
+		"cook":
+			var dishes: Array = []
+			for did in g.recipes():
+				if g.recipe_reachable(String(did)):
+					dishes.append(did)
+			if dishes.is_empty():
+				dishes = ["witch_bread"]
+			var dish := String(dishes[rng.randi_range(0, dishes.size() - 1)])
+			var cd := clampi(int(1.0 + diff * 0.35), 1, 5)
+			var dname := String(g.item_def(dish)["name"])
+			_stat(q, g, "cooked_" + dish, cd, "Cook %d %s" % [cd, dname] if cd > 1 else "Cook %s" % dname)
+			q["flavor"] = "My stomach growls like a ghoul. Plant, harvest, and cook for me!"
 		"arcade":
 			var ca := clampi(int(1.0 + diff * 0.5), 1, 6)
 			_stat(q, g, "arcade", ca, "Play %d arcade game%s" % [ca, "s" if ca > 1 else ""])

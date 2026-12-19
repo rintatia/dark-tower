@@ -98,6 +98,9 @@ func _ready() -> void:
 	Game.item_gained.connect(func(id: String, n: int) -> void: _on_toast("+%d %s" % [n, String(Game.item_def(id).get("name", id))]))
 	tower.slot_tapped.connect(_on_slot_tapped)
 	tower.lift_tapped.connect(func() -> void: _open("lift"))
+	tower.agent_tapped.connect(func(id: int) -> void:
+		Sfx.play("click")
+		_open("offer", id))
 	tower.sky_tapped.connect(_confirm_floor)
 	tower.crypt_dig_tapped.connect(_confirm_dig)
 	_apply_safe_area()
@@ -618,11 +621,13 @@ func _on_quest_completed(q: Dictionary) -> void:
 	_queue_popups.append(["quest_done", q])
 
 # ------------------------------------------------------------------ actions
-func open_arcade() -> void:
+func open_arcade(game_id: String = "", challenge: Dictionary = {}) -> void:
 	if arcade != null or dungeon != null:
 		return
 	_close()
 	arcade = ArcadeView.new()
+	arcade.direct_game = game_id
+	arcade.challenge = challenge
 	root.add_child(arcade)
 	arcade.closed.connect(func() -> void:
 		arcade.queue_free()
@@ -737,6 +742,7 @@ func _render_modal() -> void:
 		"collection": _render_collection()
 		"levelup": _render_levelup(_modal_arg)
 		"quest_done": _render_quest_done(_modal_arg)
+		"offer": _render_offer(int(_modal_arg))
 	PixelUI.touch_scroll(modal_body)
 	modal_scroll.set_deferred("scroll_vertical", keep_scroll)
 
@@ -1262,6 +1268,69 @@ func _render_quests() -> void:
 		v.add_child(_label("%s / %s   Reward: %s gold, %d XP%s" % [_fmt(Game.quest_progress(q)), _fmt(float(q["target"])), _fmt(float(q["gold"])), int(q["xp"]), (", %d shard" % int(q["shards"])) if int(q["shards"]) > 0 else ""], 13, C_DIM))
 		modal_body.add_child(c[0])
 	modal_body.add_child(_label("Quests completed: %d. New tenants always have new requests." % Game.quests_done, 13, C_DIM))
+	modal_body.add_child(_label("SIDE QUESTS  (%d / %d)" % [Game.side_quests.size(), Game.MAX_SIDE], 17, C_GOLD))
+	if Game.side_quests.is_empty():
+		modal_body.add_child(_wrap("Look for folk with a gold ! above their head and tap them.", 14, C_DIM))
+	for i in range(Game.side_quests.size()):
+		var sq: Dictionary = Game.side_quests[i]
+		var idx := i
+		var c2 := _card(C_SHARD)
+		var h: HBoxContainer = c2[1]
+		h.add_child(_folk_icon(String(sq["race"])))
+		var v2 := VBoxContainer.new()
+		v2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v2.add_child(_label(String(sq["who"]), 15, C_SHARD))
+		v2.add_child(_wrap("\"%s\"" % String(sq["text"]), 13, C_TEXT))
+		v2.add_child(_label("Have %d / %d   Reward %s gold" % [Game.item_count(String(sq["item"])), int(sq["count"]), _fmt(float(sq["gold"]))], 13, C_GREEN if Game.side_quest_ready(idx) else C_DIM))
+		h.add_child(v2)
+		var dv := _green(_button("Give", func() -> void:
+			if Game.deliver_side(idx):
+				Sfx.play("done")
+			_render_modal(), 14))
+		dv.disabled = not Game.side_quest_ready(idx)
+		dv.custom_minimum_size = Vector2(70, 52)
+		var dr := _button("X", func() -> void:
+			Game.drop_side(idx)
+			_render_modal(), 14)
+		dr.custom_minimum_size = Vector2(40, 52)
+		h.add_child(dv)
+		h.add_child(dr)
+		modal_body.add_child(c2[0])
+
+## A character's request (tap on a "!"): accept or decline.
+func _render_offer(agent_id: int) -> void:
+	var a: Dictionary = tower.crowd._agent_by_id(agent_id)
+	if a.is_empty() or not bool(a.get("offer", false)):
+		_close()
+		return
+	if not a.has("offer_data"):
+		a["offer_data"] = Game.make_offer(String(a["race"]))
+	var o: Dictionary = a["offer_data"]
+	modal_title.text = "A request!"
+	modal_body.add_child(_row([_folk_icon(String(o["race"])), _label(String(o["who"]), 17, C_GOLD)], 10))
+	modal_body.add_child(_wrap("\"%s\"" % String(o["text"]), 16, C_TEXT))
+	var reward := "Reward: %s gold, %d XP" % [_fmt(float(o["gold"])), int(o["xp"])]
+	modal_body.add_child(_label(reward, 14, C_GREEN))
+	var acc := _green(_button("Accept", func() -> void:
+		var res := Game.accept_offer(o)
+		if res == "":
+			return
+		a.erase("offer")
+		tower.crowd.emote(a, "happy")
+		_close()
+		if String(o["kind"]) == "game":
+			open_arcade(res, o)
+		else:
+			Sfx.play("done"), 17))
+	var dec := _button("Decline", func() -> void:
+		a.erase("offer")
+		a.erase("offer_data")
+		tower.crowd.emote(a, "sad")
+		_close(), 17)
+	for b in [acc, dec]:
+		(b as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		(b as Button).custom_minimum_size = Vector2(0, 56)
+	modal_body.add_child(_row([acc, dec], 8))
 
 func _render_report() -> void:
 	modal_title.text = "Tower Report"
@@ -1432,8 +1501,81 @@ func _render_item(id: String) -> void:
 	modal_body.add_child(_button("Back to Bag", func() -> void: _open("bag"), 15))
 
 # ------------------------------------------------------------------ cauldron
+var _brew_tab: String = "alchemy"
+var _market_tab: String = "wares"
+
+## The witch at her bubbling cauldron, stirring (animated).
+func _brew_scene() -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(0, 190)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.clip_contents = true
+	c.draw.connect(func() -> void:
+		var tt := float(Time.get_ticks_msec()) * 0.001
+		var w := c.size.x
+		var r := Rect2(Vector2.ZERO, c.size)
+		c.draw_rect(r, Color("140c26"))
+		for i in range(8):
+			c.draw_rect(Rect2(0, c.size.y * float(i) / 8.0, w, c.size.y / 8.0 + 1.0), Color("140c26").lerp(Color("2a1440"), float(i) / 7.0))
+		# shelves with potions behind
+		c.draw_rect(Rect2(20, 40, w - 40, 6), Color("4a2e1c"))
+		for k in range(int((w - 60) / 26.0)):
+			var col: Color = [Color("ff5a7a"), Color("5affd0"), Color("b080ff"), Color("ffd84a")][k % 4]
+			c.draw_rect(Rect2(32 + k * 26, 22, 12, 18), Color("0c0810"))
+			c.draw_rect(Rect2(34 + k * 26, 26, 8, 13), col)
+			c.draw_rect(Rect2(36 + k * 26, 18, 4, 5), Color("c8b8a0"))
+		var cx := w * 0.5 + 30.0
+		var base := c.size.y - 14.0
+		# fire under the pot
+		for k in range(5):
+			DarkArt.flame(c, Vector2(cx - 40.0 + k * 20.0, base + 4.0), 2.2, tt, float(k), Color("ff7a2a"))
+		DarkArt.glow(c, Vector2(cx, base - 60.0), 110.0, Color("7affb0"), 0.45 + 0.1 * sin(tt * 3.0))
+		# cauldron
+		c.draw_circle(Vector2(cx, base - 42.0), 52.0, Color("0c0810"))
+		c.draw_circle(Vector2(cx, base - 42.0), 48.0, Color("2a2638"))
+		c.draw_circle(Vector2(cx - 16.0, base - 56.0), 18.0, Color("3a3650"))
+		c.draw_rect(Rect2(cx - 58.0, base - 92.0, 116.0, 14.0), Color("0c0810"))
+		c.draw_rect(Rect2(cx - 55.0, base - 90.0, 110.0, 10.0), Color("4a4660"))
+		# bubbling brew
+		c.draw_rect(Rect2(cx - 50.0, base - 96.0, 100.0, 8.0), Color("5affb0"))
+		for k in range(7):
+			var ph := fmod(tt * (0.8 + k * 0.13) + k * 0.37, 1.0)
+			var bx := cx - 42.0 + k * 14.0
+			c.draw_circle(Vector2(bx, base - 98.0 - ph * 40.0), 3.0 + 4.0 * (1.0 - ph), Color(0.5, 1.0, 0.75, 0.8 * (1.0 - ph)))
+		for k in range(4):
+			var sp := fmod(tt * 0.35 + k * 0.25, 1.0)
+			c.draw_circle(Vector2(cx - 20.0 + k * 14.0 + sin(tt + k) * 8.0, base - 110.0 - sp * 70.0), 8.0 + sp * 12.0, Color(0.7, 0.6, 0.9, 0.25 * (1.0 - sp)))
+		# sparks
+		for k in range(10):
+			var sp2 := fmod(tt * 0.9 + k * 0.1, 1.0)
+			var a := float(k) * 2.4
+			c.draw_rect(Rect2(cx + cos(a) * 30.0 * sp2, base - 100.0 - sp2 * 60.0, 2, 2), Color(1.0, 0.95, 0.6, 1.0 - sp2))
+		# the witch stirring
+		var wp := Vector2(cx - 92.0, base - 4.0)
+		var stir := sin(tt * 2.6)
+		Races.draw(c, "witch", wp, 4.0, tt, 1.0, false, 2.0)
+		var hand := wp + Vector2(14.0, -40.0)
+		var spoon_end := Vector2(cx - 10.0 + stir * 22.0, base - 92.0)
+		c.draw_line(hand, spoon_end + Vector2(0, 10), Color("0c0810"), 7.0)
+		c.draw_line(hand, spoon_end + Vector2(0, 10), Color("8a5a2a"), 4.0)
+		# a black cat watching
+		Races.draw(c, "black_cat", Vector2(cx + 96.0, base - 2.0), 3.2, tt, -1.0, false, 5.0))
+	var tm := Timer.new()
+	tm.wait_time = 0.05
+	tm.autostart = true
+	tm.timeout.connect(func() -> void: c.queue_redraw())
+	c.add_child(tm)
+	return c
+
 func _render_cauldron() -> void:
-	modal_title.text = "Alchemy Cauldron"
+	modal_title.text = "Witch's Cauldron"
+	modal_body.add_child(_brew_scene())
+	modal_body.add_child(_tabs([["alchemy", "Alchemy"], ["cook", "Cook food"]], _brew_tab, func(v: String) -> void:
+		_brew_tab = v
+		_render_modal()))
+	if _brew_tab == "cook":
+		_render_cookbook()
+		return
 	modal_body.add_child(_wrap("Combine any two things. Every pairing makes something new, and always the same thing. Matched rarities climb higher. Alchemy Labs add luck (+%d%%)." % int(Game.alchemy_luck() * 100.0), 14))
 	for i in range(2):
 		if _cauldron[i] != "" and Game.item_count(String(_cauldron[i])) <= 0:
@@ -1486,6 +1628,36 @@ func _render_cauldron() -> void:
 		modal_body.add_child(brew)
 	modal_body.add_child(_label("Discoveries: %d" % int(Game.stat_value("discoveries")), 14, C_DIM))
 
+func _render_cookbook() -> void:
+	modal_body.add_child(_wrap("Cook harvested crops into dishes. Sell them, eat them for an income boost, or use them for quests. Tip: putting a recipe's two ingredients in the cauldron also cooks it.", 14))
+	for rid in Game.recipes():
+		var id := String(rid)
+		var it := Game.item_def(id)
+		var rec: Array = it["recipe"]
+		var c := _card(Color(Alchemy.RARITY_COLORS[int(it["rarity"])]))
+		var h: HBoxContainer = c[1]
+		h.add_child(_item_slot(id, func() -> void: pass, false))
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(_label("%s  (x%d)" % [String(it["name"]), Game.item_count(id)], 16, Color(Alchemy.RARITY_COLORS[int(it["rarity"])])))
+		var parts := PackedStringArray()
+		for ing in rec:
+			var need := 2 if String(rec[0]) == String(rec[1]) else 1
+			parts.append("%s %d/%d" % [String(Game.item_def(String(ing))["name"]), Game.item_count(String(ing)), need])
+			if String(rec[0]) == String(rec[1]):
+				break
+		var ok := Game.can_cook(id)
+		v.add_child(_label(" + ".join(parts), 13, C_GREEN if ok else C_DIM))
+		h.add_child(v)
+		var cb := _green(_button("Cook", func() -> void:
+			if Game.cook(id):
+				Sfx.play("done")
+			_render_modal(), 15, "cauldron"))
+		cb.disabled = not ok
+		cb.custom_minimum_size = Vector2(96, 56)
+		h.add_child(cb)
+		modal_body.add_child(c[0])
+
 func _render_pick() -> void:
 	modal_title.text = "Choose ingredient"
 	var ids := _sorted_inventory("all")
@@ -1535,7 +1707,16 @@ func _render_crafted() -> void:
 # ------------------------------------------------------------------ farm
 func _render_farm() -> void:
 	modal_title.text = "Graveyard Farm"
-	modal_body.add_child(_wrap("Plant seeds, wait, harvest. Shadow Gardens speed growth (x%.2f). More plots every 4 Tower Levels." % Game.farm_speed(), 14))
+	modal_body.add_child(_wrap("Plant seeds, wait, harvest, then cook at the Cauldron. Shadow Gardens speed growth (x%.2f). More plots every 4 Tower Levels." % Game.farm_speed(), 14))
+	var shop := _button("Seed Shop", func() -> void:
+		_market_tab = "seeds"
+		_open("market"), 15, "seed")
+	var kitchen := _button("Cook food", func() -> void:
+		_brew_tab = "cook"
+		_open("cauldron"), 15, "cauldron")
+	for b in [shop, kitchen]:
+		(b as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	modal_body.add_child(_row([shop, kitchen], 6))
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 8)
@@ -1593,8 +1774,16 @@ func _render_seed_pick(plot: int) -> void:
 func _render_market() -> void:
 	modal_title.text = "Black Market"
 	var eta := int(Game.market_eta())
+	modal_body.add_child(_tabs([["wares", "Wares"], ["seeds", "Seed Shop"], ["sell", "Sell"]], _market_tab, func(v: String) -> void:
+		_market_tab = v
+		_render_modal()))
+	if _market_tab == "seeds":
+		_render_seed_shop()
+		return
+	if _market_tab == "sell":
+		_render_sell()
+		return
 	modal_body.add_child(_label("New wares in %d:%02d. Bone Markets & Soul Banks raise sell prices." % [eta / 60, eta % 60], 13, C_DIM))
-	modal_body.add_child(_label("BUY", 18, C_GOLD))
 	for i in range(Game.market_stock.size()):
 		var s: Dictionary = Game.market_stock[i]
 		var sid := String(s["id"])
@@ -1615,6 +1804,39 @@ func _render_market() -> void:
 		v.add_child(b)
 		h.add_child(v)
 		modal_body.add_child(c[0])
+
+func _render_seed_shop() -> void:
+	modal_body.add_child(_wrap("Seeds are always in stock. Plant them on the Farm, then cook the harvest.", 14))
+	for sid in Game.shop_seeds():
+		var id := String(sid)
+		var it := Game.item_def(id)
+		var c := _card(Color(Alchemy.RARITY_COLORS[int(it["rarity"])]))
+		var h: HBoxContainer = c[1]
+		h.add_child(_item_slot(id, func() -> void: pass, false))
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var crop := Game.item_def(String(it["grows"]))
+		v.add_child(_label("%s  (own %d)" % [String(it["name"]), Game.item_count(id)], 15, Color(Alchemy.RARITY_COLORS[int(it["rarity"])])))
+		v.add_child(_label("Grows %d %s in %ds" % [int(it["yield"]), String(crop.get("name", "?")), int(it["grow_time"])], 13, C_DIM))
+		h.add_child(v)
+		if Game.seed_unlocked(id):
+			var b1 := _green(_button("%s" % _fmt(float(Game.seed_price(id))), func() -> void:
+				if Game.buy_seed(id, 1):
+					Sfx.play("coin")
+				_render_modal(), 14, "coin"))
+			var b5 := _button("x5", func() -> void:
+				if Game.buy_seed(id, 5):
+					Sfx.play("coin")
+				_render_modal(), 14)
+			b1.custom_minimum_size = Vector2(90, 52)
+			b5.custom_minimum_size = Vector2(56, 52)
+			h.add_child(b1)
+			h.add_child(b5)
+		else:
+			h.add_child(_label("Tower Lv %d" % (6 * (int(it["rarity"]) - 1)), 14, C_GOLD))
+		modal_body.add_child(c[0])
+
+func _render_sell() -> void:
 	modal_body.add_child(_label("SELL  (hot items sell for more)", 18, C_GOLD))
 	var ids := _sorted_inventory("all")
 	if ids.is_empty():

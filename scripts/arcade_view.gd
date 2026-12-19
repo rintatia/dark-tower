@@ -41,6 +41,9 @@ var game_id: String = ""
 var mode: String = "lobby"   # lobby | play | result
 var t: float = 0.0
 var _dragging: bool = false
+## Started from a character's challenge: play this game free, then pay out.
+var direct_game: String = ""
+var challenge: Dictionary = {}
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -90,6 +93,8 @@ func _ready() -> void:
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(ui)
 	_show_lobby()
+	if direct_game != "":
+		_start(direct_game, true)
 
 ## Screen position to the 720x1280 game world.
 func _to_world(p: Vector2) -> Vector2:
@@ -101,20 +106,9 @@ func _world_to_screen(p: Vector2) -> Vector2:
 func _gui_input(ev: InputEvent) -> void:
 	if mode != "play" or game == null:
 		return
-	if ev is InputEventScreenTouch:
-		var st := ev as InputEventScreenTouch
-		if st.index != 0:
-			return
-		_dragging = st.pressed
-		if st.pressed:
-			game.tap(_to_world(st.position))
-		accept_event()
-	elif ev is InputEventScreenDrag:
-		var sd := ev as InputEventScreenDrag
-		if sd.index == 0:
-			game.drag(_to_world(sd.position))
-		accept_event()
-	elif ev is InputEventMouseButton:
+	# Touches arrive as mouse events too (emulate_mouse_from_touch), so only
+	# mouse events are used: one tap = one action, on phones and desktop.
+	if ev is InputEventMouseButton:
 		var mb := ev as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			_dragging = mb.pressed
@@ -246,11 +240,11 @@ func _show_lobby() -> void:
 	back.offset_bottom = -16
 	ui.add_child(back)
 
-func _start(id: String) -> void:
-	if Game.tower_level < ArcadeGames.unlock_level(id):
+func _start(id: String, free: bool = false) -> void:
+	if not free and Game.tower_level < ArcadeGames.unlock_level(id):
 		Game.toast.emit("Reach tower level %d to play %s" % [ArcadeGames.unlock_level(id), String(ArcadeGames.info(id)["name"])])
 		return
-	if not Game.use_arcade_token():
+	if not free and not Game.use_arcade_token():
 		Sfx.play("error")
 		return
 	game_id = id
@@ -271,6 +265,9 @@ func _start(id: String) -> void:
 func _finish() -> void:
 	mode = "result"
 	var r := Game.arcade_finish(game_id, int(game.score))
+	if not challenge.is_empty():
+		Game.challenge_reward(challenge)
+		challenge = {}
 	Sfx.play("done")
 	_clear_ui()
 	var lines: Array[String] = ["GAME OVER", "Score %d%s" % [int(game.score), "   NEW BEST!" if bool(r["best"]) else ""], "", "+%d gold   +%d EXP" % [int(r["gold"]), int(r["xp"])]]

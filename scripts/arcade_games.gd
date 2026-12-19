@@ -15,6 +15,7 @@ const LIST := [
 	{"id": "pipe_connect", "lvl": 9, "name": "Pipe Connect", "icon": "flask", "desc": "Tap pipes to rotate them. Connect the cauldron to the skull drain!"},
 	{"id": "soul_gems", "lvl": 11, "name": "Soul Gems", "icon": "shard", "desc": "Match 3: tap a gem, then a neighbour to swap. Chain combos!"},
 	{"id": "spirit_siege", "lvl": 14, "name": "Spirit Siege", "icon": "sword", "desc": "Shooter: drag your witch, blast bats and ghosts, grab power-ups."},
+	{"id": "rock_paper_scissors", "lvl": 1, "name": "Bone Paper Scythe", "icon": "skull", "desc": "Rock paper scissors vs a ghost. Best of 5 rounds!"},
 	{"id": "tic_tac_toe", "lvl": 4, "name": "Hex & Bones", "icon": "skull", "desc": "Tic-tac-toe (X O) against the witch. Best of 5 rounds!"},
 	{"id": "chess", "lvl": 20, "name": "Shadow Chess", "icon": "relic", "desc": "Quick chess vs the Lich: tap a piece, then a square. Pawns promote to queens."},
 	{"id": "bone_serpent", "lvl": 17, "name": "Bone Serpent", "icon": "bone", "desc": "Tap where to turn. Eat souls to grow, never bite yourself."},
@@ -33,6 +34,7 @@ static func make(id: String) -> Base:
 		"spirit_siege": return SpiritSiege.new()
 		"bone_serpent": return BoneSerpent.new()
 		"tic_tac_toe": return TicTacToe.new()
+		"rock_paper_scissors": return RockPaperScissors.new()
 		"chess": return ShadowChess.new()
 	return BatSwat.new()
 
@@ -1559,4 +1561,101 @@ class ShadowChess extends Base:
 			var check := ks >= 0 and _attacked(b, ks, 1 - turn)
 			msg = ("Your move" if turn == 0 else "The Lich ponders...") + ("  CHECK!" if check else "")
 		texts.append([Vector2(0, o.y + CELL * 8.0 + 60.0), msg, HORIZONTAL_ALIGNMENT_CENTER, 720.0, 30, Color("ffd84a") if turn == 0 else Color("c090ff")])
+		draw_pops()
+
+# ===================================================================== Rock Paper Scissors
+class RockPaperScissors extends Base:
+	## 0 rock (skull), 1 paper (scroll), 2 scissors (scythe).
+	const NAMES := ["Rock", "Paper", "Scissors"]
+	var round_no: int = 1
+	var mine: int = -1
+	var theirs: int = -1
+	var reveal: float = 0.0
+	var result: String = ""
+	var wins: int = 0
+	var history: Array = []
+
+	func start(seed: int) -> void:
+		super.start(seed)
+		time_left = 999.0
+		lives = -2
+
+	func _button_rect(i: int) -> Rect2:
+		return Rect2(70.0 + float(i) * 200.0, AREA.end.y - 260.0, 180.0, 200.0)
+
+	func _ghost_pick() -> int:
+		# a sneaky ghost: sometimes counters your favourite move
+		if history.size() >= 2 and rng.randf() < 0.35:
+			var counts := [0, 0, 0]
+			for h in history:
+				counts[int(h)] += 1
+			var fav := counts.find(counts.max())
+			return (fav + 1) % 3
+		return rng.randi_range(0, 2)
+
+	func tap(p: Vector2) -> void:
+		if reveal > 0.0 or over:
+			return
+		for i in range(3):
+			if _button_rect(i).has_point(p):
+				mine = i
+				theirs = _ghost_pick()
+				history.append(i)
+				var d := (mine - theirs + 3) % 3
+				if d == 0:
+					result = "Draw"
+					score += 20
+					pop(Vector2(360, AREA.position.y + 420.0), "+20", Color("7affd0"))
+				elif d == 1:
+					result = "You win!"
+					score += 60
+					wins += 1
+					pop(Vector2(360, AREA.position.y + 420.0), "+60", Color("ffd84a"))
+				else:
+					result = "The ghost wins"
+					shake = 0.4
+				reveal = 1.3
+				return
+
+	func update(dt: float) -> void:
+		if reveal > 0.0:
+			reveal -= dt
+			if reveal <= 0.0:
+				round_no += 1
+				mine = -1
+				theirs = -1
+				result = ""
+				if round_no > 5:
+					over = true
+
+	func _hand(ci: CanvasItem, c: Vector2, k: int, s: float, col: Color) -> void:
+		match k:
+			0:
+				DarkArt.prop(ci, "skull", c + Vector2(0, 30) * s / 3.0, s, t, Color.WHITE, 0.0)
+			1:
+				PixelUI.icon(ci, "scroll", c - Vector2(5, 5) * s * 1.6, s * 1.6, col)
+			2:
+				ci.draw_line(c + Vector2(-20, 30) * s / 3.0, c + Vector2(10, -30) * s / 3.0, Color("6a4a2a"), 3.0 * s)
+				ci.draw_colored_polygon(PackedVector2Array([c + Vector2(10, -30) * s / 3.0, c + Vector2(40, -22) * s / 3.0, c + Vector2(48, -6) * s / 3.0, c + Vector2(24, -18) * s / 3.0]), Color("c8d0e0"))
+
+	func draw(ci: CanvasItem) -> void:
+		texts.clear()
+		bg(ci, Color("0e0a20"), Color("221438"))
+		# the ghost opponent
+		var gp := Vector2(360, AREA.position.y + 300.0 + sin(t * 2.0) * 8.0)
+		DarkArt.glow(ci, gp + Vector2(0, -60), 90.0, Color("b9d6ff"), 0.4)
+		Races.draw(ci, "ghost", gp, 7.0, t, -1.0, false, 1.0)
+		if theirs >= 0:
+			_hand(ci, Vector2(520, AREA.position.y + 200.0), theirs, 3.0, Color("c8d8ff"))
+		if mine >= 0:
+			_hand(ci, Vector2(200, AREA.position.y + 470.0), mine, 3.0, Color("ffd84a"))
+		for i in range(3):
+			var r := _button_rect(i)
+			ci.draw_rect(r.grow(4.0), Color("0c0810"))
+			ci.draw_rect(r, Color("3a2a64") if mine != i else Color("6a4ab0"))
+			ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 6.0)), Color("8a6ad8"))
+			_hand(ci, r.get_center() + Vector2(0, -16), i, 2.4, Color("f0e6ff"))
+			texts.append([Vector2(r.position.x, r.end.y - 18.0), String(NAMES[i]), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 26, Color("f0e6ff")])
+		texts.append([Vector2(0, AREA.position.y + 60.0), "Round %d / 5   Wins %d" % [mini(round_no, 5), wins], HORIZONTAL_ALIGNMENT_CENTER, 720.0, 30, Color("e8d8ff")])
+		texts.append([Vector2(0, AREA.position.y + 560.0), result if result != "" else "Pick your move!", HORIZONTAL_ALIGNMENT_CENTER, 720.0, 34, Color("ffd84a")])
 		draw_pops()

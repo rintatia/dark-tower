@@ -369,6 +369,60 @@ func _initialize() -> void:
 		x_snap["saved_unix"] = Time.get_unix_time_from_system()
 		check(g.deserialize(JSON.parse_string(JSON.stringify(x_snap))), "save with leases loads")
 
+	# --- seeds, cooking and food
+	check(g.shop_seeds().size() >= 15, "seed shop has many seeds")
+	check(g.recipes().size() >= 12, "12+ recipes")
+	g.gold = 1e9
+	check(g.buy_seed("witchwheat_seed", 2), "buy seeds")
+	check(g.item_count("witchwheat_seed") >= 2, "seeds in the bag")
+	var x_plot := -1
+	for x_i in range(g.plots.size()):
+		if String(g.plots[x_i]["seed"]) == "":
+			x_plot = x_i
+			break
+	if x_plot >= 0:
+		check(g.plant(x_plot, "witchwheat_seed"), "plant a bought seed")
+		g._tick_farm(1000.0)
+		check(g.harvest_plot(x_plot), "harvest wheat")
+	g.add_item("witch_wheat", 2, true)
+	var x_cooked0: float = g.stat_value("cooked")
+	check(g.can_cook("witch_bread"), "can cook bread")
+	check(g.cook("witch_bread"), "cook bread")
+	check(g.item_count("witch_bread") >= 1 and g.stat_value("cooked") > x_cooked0, "bread in the bag")
+	check(g.sell_price("witch_bread") > g.sell_price("witch_wheat"), "dishes sell for more than crops")
+	g.add_item("bat_berry", 1, true)
+	g.add_item("witch_wheat", 1, true)
+	var x_pie: Dictionary = g.craft("bat_berry", "witch_wheat")
+	check(String(x_pie.get("id", "")) == "batberry_pie", "cauldron cooks a recipe pair")
+	check(g.use_item("witch_bread"), "eat food for a buff")
+
+	# --- folk requests and side quests
+	var x_got_game := false
+	var x_got_side := false
+	for x_i in range(40):
+		var x_o: Dictionary = g.make_offer("elf")
+		check(x_o.has("text") and x_o.has("gold"), "offer has text and reward")
+		if String(x_o["kind"]) == "game":
+			x_got_game = true
+			check(g.accept_offer(x_o) == String(x_o["game"]), "game offer launches its game")
+		elif not x_got_side:
+			x_got_side = true
+			g.side_quests.clear()
+			check(g.accept_offer(x_o) == "ok", "request becomes a side quest")
+			g.add_item(String(x_o["item"]), int(x_o["count"]), true)
+			var x_g1: float = g.gold
+			check(g.deliver_side(0), "deliver a side quest")
+			check(g.gold > x_g1 and g.side_quests.is_empty(), "side quest pays and clears")
+	check(x_got_game and x_got_side, "both offer kinds appear")
+	var x_rps = AG.make("rock_paper_scissors")
+	x_rps.start(9)
+	var x_guard := 0
+	while not x_rps.over and x_guard < 2000:
+		x_rps.tap(x_rps._button_rect(x_guard % 3).get_center())
+		x_rps.tick(0.1)
+		x_guard += 1
+	check(x_rps.over, "rock paper scissors finishes 5 rounds")
+
 	# --- winter festival gift: once per season
 	Season.force = 1
 	g.xmas_year = 0

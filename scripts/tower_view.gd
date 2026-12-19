@@ -6,6 +6,7 @@ signal slot_tapped(level: int, slot: int)
 signal lift_tapped
 signal sky_tapped
 signal crypt_dig_tapped
+signal agent_tapped(agent_id: int)
 
 const FLOOR_H := 130.0
 const SLOT_W := 93.0
@@ -52,6 +53,7 @@ func _ready() -> void:
 	crowd.tower_w = TOWER_W
 	crowd.lift_wait_x = SHAFT_X - 14.0
 	crowd.shaft_l = ROOMS_X + WING_W
+	crowd.balcony_x = ROOMS_X - WALL - 26.0
 	crowd.shaft_r = RIGHT_X
 	crowd.slot_w = SLOT_W
 	crowd.lift_gap = LIFT_GAP
@@ -135,6 +137,13 @@ func toggle_zoom() -> void:
 
 func _tap(world: Vector2) -> void:
 	var level := int(floorf(-world.y / FLOOR_H))
+	# a character with a request ("!") takes the tap first
+	var oa := crowd.offer_agent()
+	if not oa.is_empty() and String(oa["state"]) not in ["ride", "stairs", "away", "sleep"]:
+		var ap := Vector2(float(oa["x"]), Crowd.floor_y(int(oa["level"])))
+		if absf(world.x - ap.x) < 26.0 and world.y < ap.y + 8.0 and world.y > ap.y - 78.0:
+			agent_tapped.emit(int(oa["id"]))
+			return
 	if world.x >= SHAFT_X and world.x < SHAFT_X + SHAFT_W and Game.floor_exists(level):
 		lift_tapped.emit()
 		return
@@ -890,6 +899,8 @@ func _room_facade(rect: Rect2, accent: Color, seed: float) -> void:
 			draw_rect(Rect2(bx, by, 3.0, 3.0), bc if on else bc.darkened(0.6))
 			bx += 14.0
 			bi += 1
+	if Season.festive():
+		_room_festive(rect, seed)
 	# wisteria strands
 	var n := maxi(1, int(rect.size.x / 70.0))
 	for k in range(n):
@@ -912,6 +923,55 @@ func _room_facade(rect: Rect2, accent: Color, seed: float) -> void:
 		draw_rect(Rect2(pp + Vector2(-4, -11), Vector2(3, 3)), fc)
 		draw_rect(Rect2(pp + Vector2(1, -12), Vector2(3, 3)), fc.lightened(0.2))
 		draw_rect(Rect2(pp + Vector2(-1, -9), Vector2(2, 3)), Color("3a8a4a"))
+
+## Christmas / New Year touches inside each room: wreath, stockings, a
+## little tree in the corner; balloons and a banner at New Year.
+func _room_festive(rect: Rect2, seed: float) -> void:
+	var fy := rect.end.y - 20.0
+	# wreath on the back wall
+	var wc := Vector2(rect.position.x + rect.size.x * (0.3 if rect.size.x > SLOT_W * 1.5 else 0.5), rect.position.y + 40.0)
+	draw_arc(wc, 7.0, 0.0, TAU, 12, Color("1e6a3a"), 4.0)
+	draw_rect(Rect2(wc + Vector2(-3, 5), Vector2(6, 4)), Color("d02030"))
+	for k in range(4):
+		var ang := float(k) / 4.0 * TAU + 0.4
+		draw_rect(Rect2(wc + Vector2(cos(ang), sin(ang)) * 7.0 - Vector2(1, 1), Vector2(2, 2)), Color("ff4050"))
+	# stockings under the awning
+	var n := clampi(int(rect.size.x / 70.0), 1, 3)
+	for k in range(n):
+		var sx := rect.position.x + rect.size.x * (float(k) + 0.6) / float(n + 0.4)
+		var sy := rect.position.y + 16.0
+		var sc: Color = [Color("d02030"), Color("2a8a4a"), Color("d02030")][k % 3]
+		draw_rect(Rect2(sx, sy, 5.0, 8.0), sc)
+		draw_rect(Rect2(sx, sy + 6.0, 8.0, 4.0), sc)
+		draw_rect(Rect2(sx, sy, 5.0, 2.0), Color("f4f8ff"))
+	# small tree in the corner (wide rooms only)
+	if rect.size.x > SLOT_W * 1.5:
+		var tp := Vector2(rect.end.x - 24.0, fy)
+		draw_rect(Rect2(tp + Vector2(-2, -4), Vector2(4, 4)), Color("5a3a22"))
+		for k in range(3):
+			var w := 10.0 - float(k) * 3.0
+			var y0 := tp.y - 4.0 - float(k) * 7.0
+			draw_colored_polygon(PackedVector2Array([Vector2(tp.x - w, y0), Vector2(tp.x, y0 - 10.0), Vector2(tp.x + w, y0)]), Color("1e6a3a"))
+		for k in range(4):
+			var on := sin(t * 4.0 + float(k) + seed) > -0.3
+			var bc: Color = [Color("ff4050"), Color("ffd040"), Color("50b0ff"), Color("ff80d0")][k]
+			draw_rect(Rect2(tp + Vector2(-6 + k * 4, -8 - (k % 2) * 7), Vector2(2, 2)), bc if on else bc.darkened(0.5))
+		draw_rect(Rect2(tp + Vector2(-1.5, -27), Vector2(3, 3)), Color("ffe060"))
+	if Season.new_year():
+		# balloons and a little banner
+		for k in range(2):
+			var bxp := rect.position.x + 14.0 + float(k) * 10.0
+			var byp := rect.position.y + 36.0 + sin(t * 1.5 + seed + float(k)) * 2.0
+			var bcol: Color = [Color("ffd84a"), Color("c080ff")][k]
+			draw_line(Vector2(bxp, byp + 6.0), Vector2(bxp + 2.0, fy), Color(1, 1, 1, 0.4), 1.0)
+			draw_circle(Vector2(bxp, byp), 5.0, bcol)
+			draw_rect(Rect2(bxp - 2.0, byp - 3.0, 2.0, 2.0), Color(1, 1, 1, 0.7))
+		if rect.size.x > SLOT_W * 1.5:
+			var yr := str(Season.new_year_number())
+			var bx := rect.get_center().x - float(yr.length()) * 5.0
+			for i in range(yr.length()):
+				var fc := Rect2(bx + float(i) * 10.0, rect.position.y + 20.0, 8.0, 9.0)
+				draw_rect(fc, Color("ffd84a") if i % 2 == 0 else Color("c080ff"))
 
 func _star(c: Vector2, r: float, col: Color) -> void:
 	var pts := PackedVector2Array()
@@ -943,6 +1003,10 @@ func _draw_agents(view: Rect2) -> void:
 			continue
 		var walking := st in ["walk", "to_lift", "outside", "return", "to_bed"] or (st == "idle" and absf(float(a["x"]) - float(a["target_x"])) > 1.0)
 		Races.draw(self, String(a["race"]), p, 1.45, t, float(a["facing"]), walking, float(int(a["id"])))
+		if bool(a.get("offer", false)):
+			_draw_offer_mark(p + Vector2(0, -62))
+		elif a.has("emote"):
+			_draw_emote(p + Vector2(10, -58), String(a["emote"]), float(a.get("emote_t", 1.0)))
 
 ## One bed per tenant, at the same spots the crowd uses (Crowd.bed_x).
 func _bed_x(rect: Rect2, k: int, n: int) -> float:
@@ -1012,6 +1076,55 @@ func _draw_plain_bed(bx: float, fy: float, accent: Color, canopy: bool) -> void:
 		var drape := accent.lerp(Color("6a3a9a"), 0.5)
 		draw_colored_polygon(PackedVector2Array([Vector2(bed.position.x - 2.0, fy - 42.0), Vector2(bed.position.x + 10.0, fy - 42.0), Vector2(bed.position.x, fy - 20.0)]), Color(drape.r, drape.g, drape.b, 0.85))
 		draw_colored_polygon(PackedVector2Array([Vector2(bed.end.x + 3.0, fy - 42.0), Vector2(bed.end.x - 9.0, fy - 42.0), Vector2(bed.end.x + 1.0, fy - 20.0)]), Color(drape.r, drape.g, drape.b, 0.85))
+
+## Gold "!" bubble: this character has a request for you.
+func _draw_offer_mark(c: Vector2) -> void:
+	var bob := sin(t * 5.0) * 3.0
+	c.y += bob
+	DarkArt.glow(self, c, 18.0, Color("ffd84a"), 0.5)
+	draw_circle(c, 10.0, Color("0c0810"))
+	draw_circle(c, 8.5, Color("ffd84a"))
+	draw_rect(Rect2(c + Vector2(-1.5, -6), Vector2(3, 8)), Color("2a1a08"))
+	draw_rect(Rect2(c + Vector2(-1.5, 3), Vector2(3, 3)), Color("2a1a08"))
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-3, 7), c + Vector2(3, 7), c + Vector2(0, 13)]), Color("ffd84a"))
+
+## Small speech bubble with a pixel emotion icon.
+func _draw_emote(c: Vector2, kind: String, life: float) -> void:
+	var pop := clampf((Crowd.EMOTE_TIME - life) * 6.0, 0.0, 1.0)
+	var s2 := 0.6 + 0.4 * pop
+	var box := Rect2(c - Vector2(11, 10) * s2, Vector2(22, 18) * s2)
+	draw_rect(box.grow(1.5), Color("0c0810"))
+	draw_rect(box, Color("f4f0ff"))
+	draw_colored_polygon(PackedVector2Array([box.position + Vector2(4, box.size.y), box.position + Vector2(10, box.size.y), box.position + Vector2(3, box.size.y + 6)]), Color("f4f0ff"))
+	var m := box.get_center()
+	match kind:
+		"happy":
+			for d in [Vector2(-3, -1), Vector2(3, -1)]:
+				draw_circle(m + d * s2 + Vector2(0, -1), 3.0 * s2, Color("e0304a"))
+			draw_colored_polygon(PackedVector2Array([m + Vector2(-6, -1) * s2, m + Vector2(6, -1) * s2, m + Vector2(0, 6) * s2]), Color("e0304a"))
+		"sad":
+			draw_rect(Rect2(m + Vector2(-5, -3) * s2, Vector2(2, 2) * s2), Color("2a3a6a"))
+			draw_rect(Rect2(m + Vector2(3, -3) * s2, Vector2(2, 2) * s2), Color("2a3a6a"))
+			draw_arc(m + Vector2(0, 5) * s2, 4.0 * s2, PI * 1.1, PI * 1.9, 6, Color("2a3a6a"), 1.5)
+			draw_rect(Rect2(m + Vector2(-5, -1) * s2, Vector2(1.5, 4) * s2), Color("4aa8ff"))
+		"confused":
+			draw_arc(m + Vector2(0, -2) * s2, 4.0 * s2, PI, TAU + PI * 0.5, 8, Color("8a5ad8"), 2.0)
+			draw_rect(Rect2(m + Vector2(-1, 2) * s2, Vector2(2, 2) * s2), Color("8a5ad8"))
+			draw_rect(Rect2(m + Vector2(-1, 5) * s2, Vector2(2, 2) * s2), Color("8a5ad8"))
+		"angry":
+			for d in [Vector2(-3, -3), Vector2(3, 3), Vector2(3, -3), Vector2(-3, 3)]:
+				draw_line(m, m + d * s2 * 1.4, Color("e0304a"), 2.0)
+		"note":
+			draw_rect(Rect2(m + Vector2(1, -6) * s2, Vector2(2, 9) * s2), Color("2a1a40"))
+			draw_rect(Rect2(m + Vector2(1, -6) * s2, Vector2(5, 2) * s2), Color("2a1a40"))
+			draw_circle(m + Vector2(-1, 4) * s2, 2.5 * s2, Color("2a1a40"))
+		"coin":
+			draw_circle(m, 5.0 * s2, Color("c88a10"))
+			draw_circle(m, 3.8 * s2, Color("ffd84a"))
+			draw_rect(Rect2(m + Vector2(-0.5, -2.5) * s2, Vector2(1, 5) * s2), Color("c88a10"))
+		"wow":
+			draw_rect(Rect2(m + Vector2(-1, -6) * s2, Vector2(2, 8) * s2), Color("e08a20"))
+			draw_rect(Rect2(m + Vector2(-1, 4) * s2, Vector2(2, 2) * s2), Color("e08a20"))
 
 ## A tenant asleep in bed, with Z z z drifting up.
 func _draw_sleeper(a: Dictionary, p: Vector2) -> void:
@@ -1451,6 +1564,33 @@ func _draw_tower_frame() -> void:
 	draw_rect(Rect2(x0, y_top, 2.0, y_bot - y_top), Color("6a62a0"))
 	draw_rect(Rect2(x1, y_top, WALL, -FLOOR_H - y_top + 30.0), col)
 	draw_rect(Rect2(x1, 0.0, WALL, y_bot), col)
+	# balconies outside each rented home (left wall)
+	for level in range(1, Game.top + 1):
+		var hk := Game.key_of(level, 0)
+		if not Game.rooms.has(hk) or not Game.is_finished(Game.rooms[hk]):
+			continue
+		var fy := -float(level) * FLOOR_H - 8.0
+		var bx0 := x0 - 52.0
+		# doorway in the wall
+		draw_rect(Rect2(x0, fy - 46.0, WALL, 46.0), Color("1a1226"))
+		draw_rect(Rect2(x0, fy - 50.0, WALL, 4.0), Color("6a62a0"))
+		# floor slab with supports
+		draw_rect(Rect2(bx0, fy, 52.0, 6.0), Color("0c0810"))
+		draw_rect(Rect2(bx0 + 1.0, fy, 50.0, 4.0), Color("5a5288"))
+		draw_colored_polygon(PackedVector2Array([Vector2(bx0 + 6.0, fy + 6.0), Vector2(x0, fy + 6.0), Vector2(x0, fy + 22.0)]), Color("2e2a50"))
+		# railing
+		draw_rect(Rect2(bx0, fy - 22.0, 52.0, 3.0), Color("8a6a40"))
+		for k in range(6):
+			draw_rect(Rect2(bx0 + 2.0 + float(k) * 9.0, fy - 20.0, 2.0, 20.0), Color("6a4a2a"))
+		if Season.festive():
+			draw_rect(Rect2(bx0, fy - 24.0, 52.0, 2.0), Color("f4f8ff"))
+			for k in range(5):
+				var on := sin(t * 3.0 + float(k + level)) > -0.3
+				var lc: Color = [Color("ff4050"), Color("50ff80"), Color("ffd040"), Color("50b0ff")][(k + level) % 4]
+				draw_rect(Rect2(bx0 + 4.0 + float(k) * 11.0, fy - 21.0, 3.0, 3.0), lc if on else lc.darkened(0.6))
+		# a potted plant
+		draw_rect(Rect2(bx0 + 4.0, fy - 8.0, 8.0, 8.0), Color("8a4a2a"))
+		draw_rect(Rect2(bx0 + 3.0, fy - 14.0, 10.0, 6.0), Color("3a8a4a"))
 	# stone pillars on both sides of the central lift
 	for px in [ROOMS_X + WING_W, SHAFT_X + SHAFT_W]:
 		draw_rect(Rect2(px, y_top, (LIFT_GAP - SHAFT_W) * 0.5, y_bot - y_top), col)

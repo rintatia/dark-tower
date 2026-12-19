@@ -295,5 +295,359 @@
   "grows": "moonpetal",
   "yield": 2,
   "grow_time": 1200
+ },
+ {
+  "id": "jack_pumpkin",
+  "name": "Jack Pumpkin",
+  "rarity": 0,
+  "essence": "Pumpkin",
+  "shape": "pumpkin",
+  "color": "#ff8a2a",
+  "kind": "crop"
+ },
+ {
+  "id": "bat_berry",
+  "name": "Bat Berries",
+  "rarity": 0,
+  "essence": "Berries",
+  "shape": "berry",
+  "color": "#8a3ad8",
+  "kind": "crop"
+ },
+ {
+  "id": "witch_wheat",
+  "name": "Witch Wheat",
+  "rarity": 0,
+  "essence": "Wheat",
+  "shape": "wheat",
+  "color": "#e0c060",
+  "kind": "crop"
+ },
+ {
+  "id": "cave_potato",
+  "name": "Cave Potato",
+  "rarity": 0,
+  "essence": "Potato",
+  "shape": "potato",
+  "color": "#b08a5a",
+  "kind": "crop"
+ },
+ {
+  "id": "ghost_pepper",
+  "name": "Ghost Pepper",
+  "rarity": 1,
+  "essence": "Pepper",
+  "shape": "pepper",
+  "color": "#e8f0ff",
+  "kind": "crop"
+ },
+ {
+  "id": "frostroot",
+  "name": "Frostroot",
+  "rarity": 1,
+  "essence": "Frostroot",
+  "shape": "potato",
+  "color": "#8ad8ff",
+  "kind": "crop"
+ },
+ {
+  "id": "peppermint",
+  "name": "Peppermint",
+  "rarity": 1,
+  "essence": "Peppermint",
+  "shape": "leaf",
+  "color": "#ff6a7a",
+  "kind": "crop"
+ },
+ {
+  "id": "starfruit",
+  "name": "Starfruit",
+  "rarity": 2,
+  "essence": "Starfruit",
+  "shape": "star",
+  "color": "#ffe060",
+  "kind": "crop"
+ },
+ {
+  "id": "soul_melon",
+  "name": "Soul Melon",
+  "rarity": 3,
+  "essence": "Melon",
+  "shape": "orb",
+  "color": "#7affd0",
+  "kind": "crop"
+ },
+ {
+  "id": "pumpkin_seed",
+  "name": "Pumpkin Seeds",
+  "rarity": 0,
+  "essence": "Seed",
+  "shape": "seed",
+  "color": "#ff8a2a",
+  "kind": "seed",
+  "grows": "jack_pumpkin",
+  "yield": 2,
+  "grow_time": 150,
+  "shop": true
+ },
+ {
+  "id": "batberry_seed",
+  "name": "Bat Berry Seeds",
+  "rarity": 0,
+  "essence": "Seed",
+  "shape": "seed",
+  "color": "#8a3ad8",
+  "kind": "seed",
+  "grows": "bat_berry",
+  "yield": 3,
+  "grow_time": 100,
+  "shop": true
+ },
+ {
+  "id": "witchwheat_seed",
+  "name": "Witch Wheat Seeds",
+  "rarity": 0,
+  "essence": "Seed",
+  "shape": "seed",
+  "color": "#e0c060",
+  "kind": "seed",
+  "grows": "witch_wheat",
+  "yield": 4,
+  "grow_time": 90,
+  "shop": true
+ },
+ {
+  "id": "cavepotato_seed",
+  "name": "Cave Potato Eyes",
+  "rarity": 0,
+  "essence": "Seed",
+  "shape": "seed",
+  "color": "#b08a5a",
+  "kind": "seed",
+  "grows": "cave_potato",
+  "yield": 3,
+  "grow_time": 120,
+  "shop": true
+ },
+ {
+  "id": "ghostpepper_seed",
+  "name": "Ghost Pepper Seeds",
+  "rarity": 1,
+  "essence": "Seed",
+  "shape": "seed",
+  "color": "#e8f0ff",
+  "kind": "seed",
+  "grows": "ghost_pepper",
+  "yield": 2,
+  "grow_time": 160,
+  "shop": true
+ },
+ {
+  "id": "frostroot_seed",
+  "name": "Frostroot Bulbs",
+  "rarity": 1,
+  "essence": "Seed",
+  "shape": "seed",
+  "color": "#8ad8ff",
+  "kind": "seed",
+  "grows": "frostroot",
+  "yield": 2,
+  "grow_time": 180,
+  "shop": true
+ },
+ {
+  "id": "peppermint_seed",
+  "name": "Peppermint Sprigs",
+  "rarity": 1,
+  "essence": "Seed",
+  "shape": "seed",
+  "color": "#ff6a7a",
+  "kind": "seed",
+  "grows": "peppermint",
+  "yield": 3,
+  "grow_time": 140,
+  "shop": true
+ },
+ {
+  "id": "starfruit_seed",
+  "name": "Starfruit Pit",
+  "rarity": 2,
+  "essence": "Seed",
+  "shape": "seed",
+  "color": "#ffe060",
+  "kind": "seed",
+  "grows": "starfruit",
+  "yield": 2,
+  "grow_time": 240,
+  "shop": true
+ },
+ {
+  "id": "soulmelon_seed",
+  "name": "Soul Melon Seed",
+  "rarity": 3,
+  "essence": "Seed",
+  "shape": "seed",
+  "color": "#7affd0",
+  "kind": "seed",
+  "grows": "soul_melon",
+  "yield": 1,
+  "grow_time": 320,
+  "shop": true
+ },
+ {
+  "id": "pumpkin_soup",
+  "name": "Haunted Pumpkin Soup",
+  "rarity": 1,
+  "essence": "Dish",
+  "shape": "bowl",
+  "color": "#ff9a3a",
+  "kind": "food",
+  "recipe": [
+   "jack_pumpkin",
+   "ghostcap"
+  ]
+ },
+ {
+  "id": "batberry_pie",
+  "name": "Bat Berry Pie",
+  "rarity": 1,
+  "essence": "Dish",
+  "shape": "pie",
+  "color": "#9a4ae0",
+  "kind": "food",
+  "recipe": [
+   "bat_berry",
+   "witch_wheat"
+  ]
+ },
+ {
+  "id": "witch_bread",
+  "name": "Witch Bread",
+  "rarity": 0,
+  "essence": "Dish",
+  "shape": "bread",
+  "color": "#d8a860",
+  "kind": "food",
+  "recipe": [
+   "witch_wheat",
+   "witch_wheat"
+  ]
+ },
+ {
+  "id": "graveyard_mash",
+  "name": "Graveyard Mash",
+  "rarity": 0,
+  "essence": "Dish",
+  "shape": "bowl",
+  "color": "#c8b090",
+  "kind": "food",
+  "recipe": [
+   "cave_potato",
+   "grave_moss"
+  ]
+ },
+ {
+  "id": "ghost_curry",
+  "name": "Ghost Pepper Curry",
+  "rarity": 2,
+  "essence": "Dish",
+  "shape": "bowl",
+  "color": "#e8d040",
+  "kind": "food",
+  "recipe": [
+   "ghost_pepper",
+   "cave_potato"
+  ]
+ },
+ {
+  "id": "frost_stew",
+  "name": "Frostroot Stew",
+  "rarity": 2,
+  "essence": "Dish",
+  "shape": "bowl",
+  "color": "#8ad8ff",
+  "kind": "food",
+  "recipe": [
+   "frostroot",
+   "mandrake_root"
+  ]
+ },
+ {
+  "id": "candy_skulls",
+  "name": "Peppermint Candy Skulls",
+  "rarity": 1,
+  "essence": "Dish",
+  "shape": "candy",
+  "color": "#ff7a8a",
+  "kind": "food",
+  "recipe": [
+   "peppermint",
+   "bat_berry"
+  ]
+ },
+ {
+  "id": "rose_tea",
+  "name": "Blood Rose Tea",
+  "rarity": 2,
+  "essence": "Dish",
+  "shape": "cup",
+  "color": "#e04060",
+  "kind": "food",
+  "recipe": [
+   "blood_rose",
+   "moonpetal"
+  ]
+ },
+ {
+  "id": "nightshade_tart",
+  "name": "Nightshade Tart",
+  "rarity": 2,
+  "essence": "Dish",
+  "shape": "pie",
+  "color": "#7a3ab0",
+  "kind": "food",
+  "recipe": [
+   "nightshade",
+   "witch_wheat"
+  ]
+ },
+ {
+  "id": "star_pudding",
+  "name": "Starfruit Pudding",
+  "rarity": 3,
+  "essence": "Dish",
+  "shape": "pie",
+  "color": "#ffe070",
+  "kind": "food",
+  "recipe": [
+   "starfruit",
+   "witch_wheat"
+  ]
+ },
+ {
+  "id": "soul_feast",
+  "name": "Soul Melon Feast",
+  "rarity": 3,
+  "essence": "Dish",
+  "shape": "bowl",
+  "color": "#7affd0",
+  "kind": "food",
+  "recipe": [
+   "soul_melon",
+   "jack_pumpkin"
+  ]
+ },
+ {
+  "id": "yule_cake",
+  "name": "Yule Log Cake",
+  "rarity": 2,
+  "essence": "Dish",
+  "shape": "bread",
+  "color": "#8a5a3a",
+  "kind": "food",
+  "recipe": [
+   "peppermint",
+   "witch_wheat"
+  ]
  }
 ]

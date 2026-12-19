@@ -18,6 +18,8 @@ var lift_wait_x: float = 116.0
 ## rented home left of the lift except its tenants.
 var shaft_l: float = 0.0
 var shaft_r: float = 0.0
+## World x of the balcony outside rental homes (0 = none).
+var balcony_x: float = 0.0
 var slot_w: float = 93.0
 var lift_gap: float = 0.0
 var wing_slots: int = 3
@@ -54,6 +56,8 @@ func update(dt: float) -> void:
 	_update_lift(dt)
 	for a in agents:
 		_update_agent(a, dt)
+		_update_emote(a, dt)
+	_update_offers(dt)
 	agents = agents.filter(func(a: Dictionary) -> bool: return not bool(a.get("gone", false)))
 
 ## Keep one walking resident per tenant (max 3 per home), remove orphans.
@@ -246,6 +250,9 @@ func _idle_in(a: Dictionary, key: String) -> void:
 	a["goal"] = key
 	a["target_x"] = rng.randf_range(span.x, span.y)
 	a["timer"] = rng.randf_range(10.0, 28.0)
+	# rental homes have a balcony outside the left wall
+	if String(a["kind"]) == "resident" and key == String(a["home"]) and balcony_x != 0.0 and int(Game.rooms[key]["slot"]) == 0 and int(Game.rooms[key]["level"]) > 0 and rng.randf() < 0.25:
+		a["target_x"] = balcony_x + rng.randf_range(-12.0, 12.0)
 
 # ------------------------------------------------------------------ agents
 func _update_agent(a: Dictionary, dt: float) -> void:
@@ -275,6 +282,7 @@ func _update_agent(a: Dictionary, dt: float) -> void:
 			if float(a["timer"]) > STAIR_PATIENCE:
 				# too slow: take the stairwell beside the lift
 				a["state"] = "stairs"
+				emote(a, "angry")
 				a["timer"] = STAIR_SEC_PER_FLOOR * float(absi(int(a["dest_level"]) - int(a["level"])))
 		"stairs":
 			a["timer"] = float(a["timer"]) - dt
@@ -309,6 +317,74 @@ func _update_agent(a: Dictionary, dt: float) -> void:
 		"return":
 			if _step_toward(a, float(a["target_x"]), dt):
 				_idle_in(a, String(a["home"]))
+
+# ------------------------------------------------------------------ moods
+## Little speech bubbles: heart, sad, confused, angry, note, coin, wow.
+const EMOTE_TIME := 2.6
+
+func emote(a: Dictionary, kind: String) -> void:
+	a["emote"] = kind
+	a["emote_t"] = EMOTE_TIME
+
+func _update_emote(a: Dictionary, dt: float) -> void:
+	if a.has("emote_t"):
+		a["emote_t"] = float(a["emote_t"]) - dt
+		if float(a["emote_t"]) <= 0.0:
+			a.erase("emote")
+			a.erase("emote_t")
+		return
+	var st := String(a["state"])
+	if st in ["ride", "away", "sleep", "stairs"]:
+		return
+	if rng.randf() > dt * 0.05:
+		return
+	match st:
+		"wait_lift":
+			emote(a, "angry" if float(a.get("timer", 0.0)) > 5.0 else "confused")
+		"idle":
+			if String(a["kind"]) == "visitor":
+				emote(a, ["coin", "wow", "note"][rng.randi_range(0, 2)])
+			else:
+				var hk := String(a["home"])
+				var happy := float(Game.rooms[hk].get("happy", 50.0)) if Game.rooms.has(hk) else 50.0
+				if happy >= 65.0:
+					emote(a, ["happy", "note", "happy"][rng.randi_range(0, 2)])
+				elif happy < 35.0:
+					emote(a, ["sad", "angry"][rng.randi_range(0, 1)])
+				else:
+					emote(a, ["note", "confused", "happy"][rng.randi_range(0, 2)])
+		"walk":
+			if rng.randf() < 0.3:
+				emote(a, "note")
+
+## Now and then someone has a request for you ("!" above their head).
+var _offer_acc: float = 20.0
+
+func offer_agent() -> Dictionary:
+	for a in agents:
+		if bool(a.get("offer", false)):
+			return a
+	return {}
+
+func _update_offers(dt: float) -> void:
+	var cur := offer_agent()
+	if not cur.is_empty():
+		if String(cur["state"]) in ["away", "ride", "stairs"] or bool(cur.get("gone", false)):
+			cur.erase("offer")
+		return
+	_offer_acc -= dt
+	if _offer_acc > 0.0:
+		return
+	_offer_acc = rng.randf_range(35.0, 70.0)
+	var pool: Array = []
+	for a in agents:
+		if String(a["state"]) in ["idle", "walk"] and int(a["level"]) >= 0:
+			pool.append(a)
+	if not pool.is_empty():
+		var who: Dictionary = pool[rng.randi_range(0, pool.size() - 1)]
+		who["offer"] = true
+		if String(who["state"]) == "idle":
+			who["timer"] = maxf(float(who["timer"]), 40.0)
 
 func _step_toward(a: Dictionary, x: float, dt: float) -> bool:
 	var cur := float(a["x"])

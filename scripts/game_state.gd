@@ -68,6 +68,7 @@ var arcade_timer: float = 0.0
 var arcade_best: Dictionary = {}
 var realm: String = "catacombs"
 var xmas_year: int = 0
+var side_quests: Array = []
 var tower_level: int = 1
 var xp: float = 0.0
 var inventory: Dictionary = {}
@@ -589,13 +590,103 @@ func leases_unpaid() -> int:
 			n += 1
 	return n
 
+# ---------------------------------------------------------------- folk requests
+## A character with "!" offers a mini-game challenge or a side quest
+## (bring an item or a cooked dish). Accept or decline.
+const OFFER_GAMES := ["rock_paper_scissors", "tic_tac_toe", "bat_swat", "soul_gems", "rune_memory"]
+const MAX_SIDE := 3
+
+func make_offer(race: String) -> Dictionary:
+	var who := "%s the %s" % [_tenant_name(), String(Races.info(race)["name"])]
+	var roll := _rng.randf()
+	var reward_gold := roundf(250.0 + (income_rate + rent_rate) * 30.0 + 60.0 * float(tower_level))
+	var reward_xp := roundf(DarkContent.xp_needed(tower_level) * 0.05)
+	if roll < 0.4:
+		var games: Array = []
+		for gid in OFFER_GAMES:
+			if tower_level >= ArcadeGames.unlock_level(String(gid)) or String(gid) == "rock_paper_scissors":
+				games.append(gid)
+		var gid := String(games[_rng.randi_range(0, games.size() - 1)])
+		var gname := String(ArcadeGames.info(gid)["name"])
+		return {"kind": "game", "who": who, "race": race, "game": gid, "gold": reward_gold, "xp": reward_xp,
+			"text": "Play %s with me! Win or lose, I'll pay %d gold for the fun." % [gname, int(reward_gold)]}
+	var item := ""
+	var count := 1
+	var kind := "deliver"
+	if roll < 0.75:
+		kind = "cook"
+		var dishes: Array = []
+		for did in recipes():
+			if recipe_reachable(String(did)):
+				dishes.append(did)
+		item = String(dishes[_rng.randi_range(0, dishes.size() - 1)]) if not dishes.is_empty() else "witch_bread"
+		reward_gold *= 1.6
+	else:
+		var pool: Array = []
+		for id in base_item_ids:
+			var it := item_def(id)
+			if String(it.get("kind", "")) in ["material", "crop"] and int(it["rarity"]) <= 1 + tower_level / 8:
+				pool.append(id)
+		item = String(pool[_rng.randi_range(0, pool.size() - 1)])
+		count = _rng.randi_range(2, 3 + tower_level / 6)
+	var iname := String(item_def(item)["name"])
+	var t := ("Could you cook me %s? I'm starving..." % iname) if kind == "cook" else ("I need %d %s. Can you bring them?" % [count, iname])
+	return {"kind": kind, "who": who, "race": race, "item": item, "count": count, "gold": roundf(reward_gold), "xp": reward_xp, "text": t}
+
+## Accept: games return their id to launch; requests become side quests.
+func accept_offer(o: Dictionary) -> String:
+	if String(o["kind"]) == "game":
+		return String(o["game"])
+	if side_quests.size() >= MAX_SIDE:
+		toast.emit("Your side quest list is full (%d)" % MAX_SIDE)
+		return ""
+	side_quests.append(o.duplicate())
+	toast.emit("Side quest accepted: %s" % String(o["who"]))
+	changed.emit()
+	return "ok"
+
+func side_quest_ready(i: int) -> bool:
+	if i < 0 or i >= side_quests.size():
+		return false
+	var q: Dictionary = side_quests[i]
+	return item_count(String(q["item"])) >= int(q["count"])
+
+func deliver_side(i: int) -> bool:
+	if not side_quest_ready(i):
+		toast.emit("You don't have it yet")
+		return false
+	var q: Dictionary = side_quests[i]
+	remove_item(String(q["item"]), int(q["count"]))
+	gold += float(q["gold"])
+	stat_add("earned", float(q["gold"]))
+	stat_add("side_quests")
+	add_xp(float(q["xp"]))
+	if _rng.randf() < 0.3:
+		shards += 1
+	side_quests.remove_at(i)
+	toast.emit("%s is delighted! +%d gold" % [String(q["who"]), int(q["gold"])])
+	changed.emit()
+	return true
+
+func drop_side(i: int) -> void:
+	if i >= 0 and i < side_quests.size():
+		side_quests.remove_at(i)
+		changed.emit()
+
+func challenge_reward(o: Dictionary) -> void:
+	gold += float(o["gold"])
+	stat_add("earned", float(o["gold"]))
+	add_xp(float(o["xp"]))
+	toast.emit("%s had fun! +%d gold" % [String(o["who"]), int(o["gold"])])
+	changed.emit()
+
 # ---------------------------------------------------------------- arcade
 const ARCADE_REGEN_SECONDS := 150.0
 ## Score that counts as a "good" run for each arcade game.
 const ARCADE_PAR := {"bat_swat": 300.0, "soul_catcher": 400.0, "rune_memory": 300.0,
 	"coffin_stack": 200.0, "flappy_bat": 15.0, "grave_whack": 300.0, "pipe_connect": 300.0,
 	"soul_gems": 700.0, "spirit_siege": 500.0, "bone_serpent": 120.0,
-	"tic_tac_toe": 300.0, "chess": 500.0}
+	"tic_tac_toe": 300.0, "chess": 500.0, "rock_paper_scissors": 250.0}
 
 func max_arcade_tokens() -> int:
 	return 5 + tower_level / 10
@@ -1398,9 +1489,93 @@ func item_value(id: String) -> float:
 	var kind := String(it.get("kind", ""))
 	if kind == "seed":
 		v *= 0.4
+	elif kind == "crop":
+		v *= 0.8
+	elif kind == "food":
+		v *= 2.6
 	elif kind != "material":
 		v *= 1.5
 	return v
+
+# ---------------------------------------------------------------- seeds & cooking
+## Seeds sold at the Seed Shop (always in stock), unlocked by tower level.
+func shop_seeds() -> Array:
+	var out: Array = []
+	for id in base_item_ids:
+		var it := item_def(id)
+		if String(it.get("kind", "")) == "seed":
+			out.append(id)
+	return out
+
+func seed_unlocked(id: String) -> bool:
+	return int(item_def(id).get("rarity", 0)) <= 1 + tower_level / 6
+
+func seed_price(id: String) -> int:
+	return int(round(item_value(id) * 3.0 * (1.0 + 0.04 * float(tower_level))))
+
+func buy_seed(id: String, count: int = 1) -> bool:
+	if not seed_unlocked(id):
+		toast.emit("Reach a higher tower level to buy this seed")
+		return false
+	var c := seed_price(id) * count
+	if gold < float(c):
+		toast.emit("Not enough gold (%d)" % c)
+		return false
+	gold -= float(c)
+	add_item(id, count, true)
+	stat_add("bought", float(count))
+	toast.emit("Bought %d %s" % [count, String(item_def(id)["name"])])
+	changed.emit()
+	return true
+
+## A dish can be cooked when the seeds for its ingredients can be bought.
+func recipe_reachable(id: String) -> bool:
+	for ing in item_def(id).get("recipe", []):
+		var ok := false
+		for sid in shop_seeds():
+			if String(item_def(sid).get("grows", "")) == String(ing) and seed_unlocked(sid):
+				ok = true
+		if not ok:
+			return false
+	return true
+
+func recipes() -> Array:
+	var out: Array = []
+	for id in base_item_ids:
+		if String(item_def(id).get("kind", "")) == "food":
+			out.append(id)
+	return out
+
+func recipe_for(a: String, b: String) -> String:
+	for id in recipes():
+		var r: Array = item_def(id)["recipe"]
+		if (String(r[0]) == a and String(r[1]) == b) or (String(r[0]) == b and String(r[1]) == a):
+			return id
+	return ""
+
+func can_cook(id: String) -> bool:
+	var r: Array = item_def(id).get("recipe", [])
+	if r.size() != 2:
+		return false
+	if String(r[0]) == String(r[1]):
+		return item_count(String(r[0])) >= 2
+	return item_count(String(r[0])) >= 1 and item_count(String(r[1])) >= 1
+
+func cook(id: String) -> bool:
+	if not can_cook(id):
+		toast.emit("Missing ingredients")
+		return false
+	var r: Array = item_def(id)["recipe"]
+	remove_item(String(r[0]))
+	remove_item(String(r[1]))
+	add_item(id, 1, true)
+	stat_add("cooked")
+	stat_add("cooked_" + id)
+	codex["seen_" + id] = true
+	add_xp(6.0 + 6.0 * float(int(item_def(id).get("rarity", 0))))
+	toast.emit("You cooked %s" % String(item_def(id)["name"]))
+	changed.emit()
+	return true
 
 func pick_item_by_rarity(pool: Array, luck: float) -> String:
 	if pool.is_empty():
@@ -1560,6 +1735,11 @@ func craft(a: String, b: String) -> Dictionary:
 	if a == b and item_count(a) < 2:
 		toast.emit("You need two of that item")
 		return {}
+	var dish := recipe_for(a, b)
+	if dish != "":
+		if cook(dish):
+			return item_def(dish)
+		return {}
 	if item_count(a) < 1 or item_count(b) < 1:
 		toast.emit("Missing ingredients")
 		return {}
@@ -1599,6 +1779,12 @@ func craft(a: String, b: String) -> Dictionary:
 func use_item(id: String) -> bool:
 	var it := item_def(id)
 	match String(it.get("kind", "")):
+		"food":
+			if not remove_item(id):
+				return false
+			var mins := 2.0 + float(int(it.get("rarity", 0)))
+			buffs.append({"stat": "income", "value": 0.05 + 0.05 * float(int(it.get("rarity", 0))), "left": mins * 60.0, "name": String(it["name"])})
+			toast.emit("Delicious! %s boosts income for %d min" % [String(it["name"]), int(mins)])
 		"potion":
 			if not remove_item(id):
 				return false
@@ -1782,7 +1968,7 @@ func serialize() -> Dictionary:
 		"time_of_day": time_of_day, "play_time": play_time,
 		"stats": stats, "shard_timer": shard_timer, "income_rate": income_rate,
 		"torches": torches, "torch_timer": torch_timer, "dungeon_best": dungeon_best,
-		"xmas_year": xmas_year, "arcade_tokens": arcade_tokens, "arcade_timer": arcade_timer, "arcade_best": arcade_best, "realm": realm,
+		"xmas_year": xmas_year, "side_quests": side_quests, "arcade_tokens": arcade_tokens, "arcade_timer": arcade_timer, "arcade_best": arcade_best, "realm": realm,
 		"tower_level": tower_level, "xp": xp, "inventory": inventory,
 		"custom_items": custom_items, "custom_rooms": custom_rooms, "codex": codex,
 		"relics": relics, "buffs": buffs, "plots": plots,
@@ -1817,6 +2003,8 @@ func deserialize(p: Dictionary) -> bool:
 	dungeon_best = int(p.get("dungeon_best", 0))
 	arcade_tokens = int(p.get("arcade_tokens", 5))
 	xmas_year = int(p.get("xmas_year", 0))
+	var sq = p.get("side_quests", [])
+	side_quests = sq if sq is Array else []
 	arcade_timer = float(p.get("arcade_timer", 0.0))
 	var ab = p.get("arcade_best", {})
 	arcade_best = ab if ab is Dictionary else {}
