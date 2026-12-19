@@ -3,6 +3,7 @@ extends Node2D
 var t := 0.0
 func _ready() -> void:
 	Season.force = 1
+	Season.force_new_year = 0
 var frames := 0
 func _process(d: float) -> void:
 	t += d

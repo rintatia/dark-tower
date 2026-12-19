@@ -8,6 +8,7 @@ var shots: Array = []
 func _ready() -> void:
 	Game.autosave_enabled = false
 	Season.force = 1
+	Season.force_new_year = 1
 	Game.new_game()
 	Game.gold = 1e9
 	Game.add_xp(60000.0)

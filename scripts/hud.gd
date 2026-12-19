@@ -33,6 +33,8 @@ var dungeon: Control = null
 var top: PanelContainer
 var bottom: PanelContainer
 var safe := Vector2.ZERO
+var nav_badges: Dictionary = {}
+var nav_buttons: Dictionary = {}
 var arcade: Control = null
 var xp_text: Label
 
@@ -128,6 +130,44 @@ func _process(delta: float) -> void:
 			_open(String(p[0]), p[1])
 
 # ------------------------------------------------------------------ style
+func _badge_box() -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("e0304a")
+	sb.border_color = Color("0c0810")
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(9)
+	sb.content_margin_left = 4
+	sb.content_margin_right = 4
+	return sb
+
+## Little red counters on the bottom bar: what needs your attention.
+func _update_badges() -> void:
+	var alerts := 0
+	for k in Game.rooms:
+		var r: Dictionary = Game.rooms[k]
+		if not Game.is_finished(r):
+			continue
+		if float(r["cond"]) < 40.0 or String(r["em"]) != "":
+			alerts += 1
+		elif Game.is_dwelling(r):
+			var l := Game.lease_of(r)
+			var apps = r.get("apps", [])
+			if (not l.is_empty() and int(l["late"]) > 0) or (l.is_empty() and apps is Array and not (apps as Array).is_empty()):
+				alerts += 1
+	var ready := 0
+	for pl in Game.plots:
+		if String(pl["seed"]) != "" and float(pl["left"]) <= 0.0:
+			ready += 1
+	var counts := {"rooms": alerts, "farm": ready, "arcade": Game.arcade_tokens,
+		"hunt": Game.torches if Game.torches >= Game.max_torches() else 0}
+	var pulse := 0.85 + 0.15 * sin(float(Time.get_ticks_msec()) * 0.006)
+	for key in nav_badges:
+		var b: Label = nav_badges[key]
+		var n := int(counts.get(key, 0))
+		b.visible = n > 0
+		b.text = str(n) if n < 100 else "99+"
+		(nav_buttons[key] as Button).modulate = Color(pulse, pulse, pulse) if n > 0 and key in ["rooms", "farm"] else Color.WHITE
+
 ## Keep the bars clear of the camera hole and the gesture bar.
 func _apply_safe_area() -> void:
 	safe = PixelUI.safe_insets(self)
@@ -360,6 +400,24 @@ func _build_ui() -> void:
 	]
 	for b in navs:
 		grid.add_child(b)
+	for i in range(navs.size()):
+		var key: String = ["rooms", "hunt", "farm", "brew", "bag", "market", "arcade", "menu"][i]
+		var badge := Label.new()
+		badge.add_theme_font_size_override("font_size", 12)
+		badge.add_theme_color_override("font_color", Color.WHITE)
+		badge.add_theme_stylebox_override("normal", _badge_box())
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		badge.offset_left = -26
+		badge.offset_right = -2
+		badge.offset_top = 2
+		badge.offset_bottom = 22
+		badge.visible = false
+		(navs[i] as Button).add_child(badge)
+		nav_badges[key] = badge
+		nav_buttons[key] = navs[i]
 
 	# --- toast
 	toast_lbl = _label("", 20, Color("fff0d0"))
@@ -512,6 +570,7 @@ func _refresh() -> void:
 		var bar: ProgressBar = card.get_meta("bar")
 		bar.max_value = float(q["target"])
 		bar.value = clampf(Game.quest_progress(q), 0.0, float(q["target"]))
+	_update_badges()
 	var ems := Game.active_emergencies()
 	btn_emergency.visible = ems.size() > 0 and dungeon == null and arcade == null
 	if ems.size() > 0:

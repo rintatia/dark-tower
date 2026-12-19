@@ -64,9 +64,13 @@ static func from_prologue(index: int, g: Node) -> Dictionary:
 
 static func generate(g: Node, rng: RandomNumberGenerator, avoid: Array) -> Dictionary:
 	var lvl: int = g.tower_level
-	var options: Array = ["build_cat", "build_id", "floor", "residents", "income", "collect", "craft", "dungeon", "repair", "upgrade"]
+	var options: Array = ["build_cat", "build_id", "floor", "residents", "income", "collect", "craft", "dungeon", "repair", "upgrade", "arcade", "harvest"]
 	if lvl >= 3:
-		options.append_array(["depth", "boss", "respond", "craft_rare"])
+		options.append_array(["depth", "boss", "respond", "craft_rare", "rent", "sell"])
+	# difficulty grows with tower level and quests already done (capped so it
+	# never becomes a wall); rewards grow with it
+	var done: int = int(g.quests_done)
+	var diff := clampf(1.0 + float(lvl) * 0.12 + float(done) * 0.03, 1.0, 8.0)
 	var kind := ""
 	for i in range(12):
 		kind = String(options[rng.randi_range(0, options.size() - 1)])
@@ -79,7 +83,7 @@ static func generate(g: Node, rng: RandomNumberGenerator, avoid: Array) -> Dicti
 		"build_cat":
 			var cats := ["dwelling", "commerce", "leisure", "utility"]
 			var cat := String(cats[rng.randi_range(0, 3)])
-			var c := 1 + int(float(lvl) / 6.0)
+			var c := clampi(1 + int(float(lvl) / 4.0), 1, 6)
 			_stat(q, g, "built_cat_" + cat, c, "Build %d %s room%s" % [c, CAT_LABEL[cat], "s" if c > 1 else ""])
 			q["flavor"] = ["We need more %s space. The tower must grow." % CAT_LABEL[cat], "Imagine it: another %s, glowing in the dark." % CAT_LABEL[cat]][rng.randi_range(0, 1)]
 		"build_id":
@@ -89,7 +93,7 @@ static func generate(g: Node, rng: RandomNumberGenerator, avoid: Array) -> Dicti
 			_stat(q, g, "built_" + id, 1, "Build a %s" % nm)
 			q["flavor"] = "I dream of a %s in this tower. Make it real." % nm
 		"floor":
-			var t: int = g.top + 1 + rng.randi_range(0, 1 + int(lvl / 8))
+			var t: int = g.top + 1 + rng.randi_range(0, 1 + int(lvl / 6))
 			_value(q, "top", t, "Raise the tower to L%d" % t)
 			q["flavor"] = "Higher! The view from the top is to die for. Literally."
 		"depth":
@@ -97,20 +101,20 @@ static func generate(g: Node, rng: RandomNumberGenerator, avoid: Array) -> Dicti
 			_value(q, "depth", d, "Dig down to B%d" % d)
 			q["flavor"] = "Something ancient sleeps deeper. Dig, and let us meet it."
 		"residents":
-			var r: int = maxi(g.residents + 4, int(float(g.residents) * 1.25))
+			var r: int = maxi(g.residents + 4 + int(diff), int(float(g.residents) * 1.2))
 			_value(q, "residents", r, "House %d residents" % r)
 			q["flavor"] = "More souls, more coin, more company in the dark."
 		"income":
-			var inc: float = maxf((g.income_rate + g.rent_rate) * 1.3, 5.0 * scale)
+			var inc: float = maxf((g.income_rate + g.rent_rate) * (1.2 + 0.03 * diff), 5.0 * scale)
 			inc = ceilf(inc)
 			_value(q, "income", inc, "Earn %d gold/sec" % int(inc))
 			q["flavor"] = "Gold flows like blood. Make it flow faster."
 		"collect":
-			var c2 := 3 + int(float(lvl) / 3.0)
+			var c2 := clampi(int(4.0 + 3.0 * diff), 4, 80)
 			_stat(q, g, "collected", c2, "Gather %d materials" % c2)
 			q["flavor"] = "My shelves are empty. Your rooms produce all sorts of grim treasures."
 		"craft":
-			var c3 := 1 + int(float(lvl) / 8.0)
+			var c3 := clampi(int(1.0 + diff * 0.6), 1, 6)
 			_stat(q, g, "crafted", c3, "Brew %d item%s at the Cauldron" % [c3, "s" if c3 > 1 else ""])
 			q["flavor"] = "Mix things, darling. Mix everything. See what is born."
 		"craft_rare":
@@ -118,26 +122,44 @@ static func generate(g: Node, rng: RandomNumberGenerator, avoid: Array) -> Dicti
 			_stat(q, g, "crafted_r%d" % rr, 1, "Brew a %s+ item" % Alchemy.RARITY_NAMES[rr])
 			q["flavor"] = "Common trinkets bore me. Bring me something %s." % Alchemy.RARITY_NAMES[rr].to_lower()
 		"dungeon":
-			var c4 := 3 + int(float(lvl) / 2.0)
+			var c4 := clampi(int(3.0 + diff * 3.0), 4, 60)
 			_stat(q, g, "dungeon_rooms", c4, "Explore %d catacomb rooms" % c4)
 			q["flavor"] = "The catacombs hold old gold and older things. Go look."
 		"boss":
-			_stat(q, g, "bosses", 1, "Slay a catacomb boss")
+			var cb := clampi(1 + int(float(lvl) / 15.0), 1, 4)
+			_stat(q, g, "bosses", cb, "Slay a catacomb boss" if cb == 1 else "Slay %d catacomb bosses" % cb)
 			q["flavor"] = "A guardian stirs below. It has been rude to my ancestors."
 		"repair":
-			var c5 := 1 + int(float(lvl) / 10.0)
+			var c5 := clampi(1 + int(float(lvl) / 6.0), 1, 6)
 			_stat(q, g, "repairs", c5, "Cleanse %d cursed room%s" % [c5, "s" if c5 > 1 else ""])
 			q["flavor"] = "The walls are weeping again. Cleanse them."
 		"upgrade":
-			var c6 := 1 + int(float(lvl) / 8.0)
+			var c6 := clampi(1 + int(float(lvl) / 5.0), 1, 8)
 			_stat(q, g, "upgrades", c6, "Upgrade %d room%s" % [c6, "s" if c6 > 1 else ""])
 			q["flavor"] = "Bigger. Better. More skulls. You understand."
 		"respond":
-			_stat(q, g, "responds", 2, "Handle 2 emergencies")
+			var ce := clampi(1 + int(float(lvl) / 8.0), 1, 5)
+			_stat(q, g, "responds", ce, "Handle %d emergenc%s" % [ce, "y" if ce == 1 else "ies"])
 			q["flavor"] = "Chaos is coming. When it does, be there."
+		"arcade":
+			var ca := clampi(int(1.0 + diff * 0.5), 1, 6)
+			_stat(q, g, "arcade", ca, "Play %d arcade game%s" % [ca, "s" if ca > 1 else ""])
+			q["flavor"] = "Bored, little builder? The Arcade hums in the dark."
+		"harvest":
+			var ch := clampi(int(1.0 + diff * 0.8), 2, 12)
+			_stat(q, g, "harvested", ch, "Harvest %d crops" % ch)
+			q["flavor"] = "The garden whispers. Its fruit is ripe and hungry."
+		"rent":
+			var cr := ceilf(maxf(200.0, (g.rent_rate) * 240.0 * (1.0 + diff * 0.1)))
+			_stat(q, g, "rent_paid", int(cr), "Collect %d gold in rent" % int(cr))
+			q["flavor"] = "Tenants owe us. Let the coin roll in."
+		"sell":
+			var cs := clampi(int(2.0 + diff), 3, 20)
+			_stat(q, g, "sold", cs, "Sell %d items at the Black Market" % cs)
+			q["flavor"] = "My stalls are bare. Sell, sell, sell!"
 	var opener: Array = n["open"]
 	q["intro"] = "%s %s" % [String(opener[rng.randi_range(0, opener.size() - 1)]), String(q.get("flavor", ""))]
-	_reward(q, g, 1.0 + rng.randf() * 0.5)
+	_reward(q, g, (1.0 + rng.randf() * 0.4) * (1.0 + (diff - 1.0) * 0.08))
 	return q
 
 static func _stat(q: Dictionary, g: Node, stat: String, n: int, text: String) -> void:
@@ -156,7 +178,7 @@ static func _value(q: Dictionary, stat: String, target: float, text: String) -> 
 static func _reward(q: Dictionary, g: Node, mult: float) -> void:
 	var lvl: int = g.tower_level
 	q["gold"] = roundf((300.0 + (g.income_rate + g.rent_rate) * 45.0) * mult * (1.0 + 0.15 * float(lvl)))
-	q["xp"] = roundf(DarkContent.xp_needed(lvl) * 0.12 * mult)
+	q["xp"] = roundf(DarkContent.xp_needed(lvl) * 0.12 * minf(mult, 1.6))
 	q["shards"] = 1 if (hash(String(q["text"])) % 3 == 0) else 0
 
 static func done_line(q: Dictionary) -> String:

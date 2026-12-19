@@ -187,6 +187,8 @@ func _draw() -> void:
 	_draw_bats(view)
 	if Season.festive():
 		_draw_snowfall(view)
+	if Season.new_year():
+		_draw_fireworks(view)
 	_draw_selection()
 
 func _sky_colors() -> Array:
@@ -1467,6 +1469,39 @@ func _draw_tower_frame() -> void:
 			DarkArt.glow(self, lp, 16.0, Color("ffb040"), 0.5 * DarkArt.flicker(t, float(level)))
 	# underground rock edge
 	draw_rect(Rect2(x0 - 4.0, 0.0, x1 + WALL - x0 + 8.0, 4.0), Color("3a2a26"))
+
+## New Year fireworks over the tower: bursts of sparks that fall and fade.
+func _draw_fireworks(view: Rect2) -> void:
+	var cols := [Color("ffd84a"), Color("ff6aa8"), Color("7affd0"), Color("8ab0ff"), Color("ff8a4a"), Color("c080ff")]
+	for b in range(4):
+		var period := 3.2 + float(b) * 0.7
+		var age := fmod(t + float(b) * 1.37, period)
+		var cyc := int((t + float(b) * 1.37) / period)
+		var origin := view.position + Vector2(view.size.x * (0.15 + _h(cyc * 7 + b, 131.0) * 0.7), view.size.y * (0.12 + _h(cyc * 5 + b, 132.0) * 0.22))
+		if origin.y > -40.0:
+			continue
+		var col: Color = cols[(cyc + b) % cols.size()]
+		var sc := view.size.x / 720.0
+		if age < 0.6:
+			# rocket rising with a little trail
+			var rp := origin + Vector2(0, (0.6 - age) * 260.0 * sc)
+			draw_rect(Rect2(rp - Vector2(1.5, 1.5) * sc, Vector2(3, 3) * sc), Color(1, 0.95, 0.8))
+			draw_rect(Rect2(rp + Vector2(-1, 3) * sc, Vector2(2, 10) * sc), Color(col.r, col.g, col.b, 0.5))
+			continue
+		var e := age - 0.6
+		var life := clampf(1.0 - e / 1.8, 0.0, 1.0)
+		if life <= 0.0:
+			continue
+		if e < 0.15:
+			DarkArt.glow(self, origin, 60.0 * sc, col, 0.6)
+		for k in range(22):
+			var ang := float(k) / 22.0 * TAU + float(cyc)
+			var spd := (90.0 + 30.0 * _h(k + cyc, 133.0)) * sc
+			var pp := origin + Vector2(cos(ang), sin(ang)) * spd * minf(e, 1.2) + Vector2(0, 40.0 * e * e * sc)
+			var c2 := col.lerp(Color.WHITE, 0.3 if k % 3 == 0 else 0.0)
+			draw_rect(Rect2(pp - Vector2(1.5, 1.5) * sc, Vector2(3, 3) * sc), Color(c2.r, c2.g, c2.b, life))
+			if life > 0.5:
+				draw_rect(Rect2(pp - Vector2(cos(ang), sin(ang)) * 6.0 * sc - Vector2(1, 1) * sc, Vector2(2, 2) * sc), Color(c2.r, c2.g, c2.b, life * 0.5))
 
 ## Falling snow (screen-fixed field so it covers any zoom).
 func _draw_snowfall(view: Rect2) -> void:

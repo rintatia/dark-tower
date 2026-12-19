@@ -349,8 +349,8 @@ static func draw(ci: CanvasItem, id: String, p: Vector2, s: float, t: float, fac
 	_c(ci, hand, 1.3 * k, ol)
 	_c(ci, hand, 0.9 * k, skin)
 	# head
-	var head := p + Vector2(0, -24.5) * k
-	var hr := 4.8 if body != "large" else 4.2
+	var head := p + Vector2(0, -25.5) * k
+	var hr := 5.6 if body != "large" else 4.8
 	if bool(r.get("headless", false)):
 		# carries a glowing head under the arm
 		ci.draw_rect(Rect2(p + Vector2(-2.5, -22) * k, Vector2(5, 2) * k), cloth.lightened(0.2))
@@ -415,14 +415,19 @@ static func draw(ci: CanvasItem, id: String, p: Vector2, s: float, t: float, fac
 				_c(ci, head + Vector2(1.2 * f, -0.6) * k, 1.8 * k, Color.WHITE)
 				_c(ci, head + Vector2(1.6 * f, -0.6) * k, 0.9 * k, Color.BLACK)
 			else:
-				for ex in [2.3, 0.0]:
-					var ep := head + Vector2(ex * f, -0.2) * k
-					ci.draw_rect(Rect2(ep + Vector2(-0.8, -1.3) * k, Vector2(1.6, 2.4) * k), eye)
-					ci.draw_rect(Rect2(ep + Vector2(-0.6, -1.2) * k, Vector2(0.7, 0.7) * k), Color(1, 1, 1, 0.9))
+				for ex in [2.6, -0.2]:
+					var ep := head + Vector2(ex * f, 0.2) * k
+					ci.draw_rect(Rect2(ep + Vector2(-1.1, -1.7) * k, Vector2(2.2, 3.2) * k), OUTLINE)
+					ci.draw_rect(Rect2(ep + Vector2(-0.9, -1.4) * k, Vector2(1.8, 2.8) * k), eye)
+					ci.draw_rect(Rect2(ep + Vector2(-0.9, 0.4) * k, Vector2(1.8, 1.0) * k), eye.lightened(0.25))
+					ci.draw_rect(Rect2(ep + Vector2(-0.7, -1.3) * k, Vector2(0.8, 0.8) * k), Color(1, 1, 1, 0.95))
+					ci.draw_rect(Rect2(ep + Vector2(0.3, 0.5) * k, Vector2(0.4, 0.4) * k), Color(1, 1, 1, 0.7))
 				# blush
 				if skin.get_luminance() > 0.55 and not bool(r.get("snout", false)):
-					ci.draw_rect(Rect2(head + Vector2(-1.6 + 1.0 * f, 1.4) * k, Vector2(1.2, 0.7) * k), Color(1.0, 0.5, 0.55, 0.55))
-					ci.draw_rect(Rect2(head + Vector2(2.6 + 1.0 * f, 1.4) * k, Vector2(1.2, 0.7) * k), Color(1.0, 0.5, 0.55, 0.55))
+					ci.draw_rect(Rect2(head + Vector2(-2.4 + 1.0 * f, 2.2) * k, Vector2(1.4, 0.8) * k), Color(1.0, 0.5, 0.6, 0.5))
+					ci.draw_rect(Rect2(head + Vector2(3.0 + 1.0 * f, 2.2) * k, Vector2(1.4, 0.8) * k), Color(1.0, 0.5, 0.6, 0.5))
+				# tiny mouth
+				ci.draw_rect(Rect2(head + Vector2(1.0 * f + 0.2, 3.2) * k, Vector2(1.0, 0.5) * k), OUTLINE)
 			if bool(r.get("goggles", false)):
 				ci.draw_line(head + Vector2(-hr, -2.2) * k, head + Vector2(hr, -2.2) * k, Color("3a2a1a"), 1.0 * k)
 				_c(ci, head + Vector2(0.4 * f, -2.6) * k, 1.3 * k, Color("c8a040"))
@@ -509,7 +514,7 @@ static func draw(ci: CanvasItem, id: String, p: Vector2, s: float, t: float, fac
 	_held(ci, r, hand, k, t, f, seed)
 	_wings_front(ci, r, p, k, t, f)
 
-const OUTLINE := Color(0.05, 0.03, 0.09, 1.0)
+const OUTLINE := Color(0.1, 0.05, 0.15, 1.0)
 
 ## Tiny circles are drawn as pixel squares (cheap and crisp at this size).
 static func _c(ci: CanvasItem, p: Vector2, r: float, col: Color) -> void:
@@ -528,6 +533,11 @@ static func _grow(pts: PackedVector2Array, d: float) -> PackedVector2Array:
 		var v := q - c
 		out.append(q + (v.normalized() * d if v.length() > 0.01 else Vector2.ZERO))
 	return out
+
+## Fan-filled convex polygon without triangulation (never errors).
+static func _fill(ci: CanvasItem, pts: PackedVector2Array, col: Color) -> void:
+	for i in range(1, pts.size() - 1):
+		ci.draw_primitive(PackedVector2Array([pts[0], pts[i], pts[i + 1]]), PackedColorArray([col, col, col]), PackedVector2Array())
 
 ## Outline for any polygon (safe for concave shapes): a thick closed line.
 static func _outline(ci: CanvasItem, pts: PackedVector2Array, w: float) -> void:
@@ -708,7 +718,7 @@ static func _wings_back(ci: CanvasItem, r: Dictionary, p: Vector2, k: float, t: 
 			for sy in [-1.0, 1.0]:
 				var mw := PackedVector2Array([base, base + Vector2(-9 * f, (-7 - flap) * (1.0 if sy < 0 else -0.6)) * k, base + Vector2(-6 * f, sy * 2.0) * k])
 				_outline(ci, mw, 0.7 * k)
-				ci.draw_colored_polygon(mw, Color("d8c8a8"))
+				_fill(ci, mw, Color("d8c8a8"))
 				_c(ci, base + Vector2(-6 * f, -3.5 * (1.0 if sy < 0 else -0.5)) * k, 1.2 * k, Color("6a4a8a"))
 		"feather", "dark_feather", "feather_white":
 			var col := Color("6a4a2a")
@@ -718,7 +728,7 @@ static func _wings_back(ci: CanvasItem, r: Dictionary, p: Vector2, k: float, t: 
 				col = Color("f0f0ff")
 			var fw := PackedVector2Array([base, base + Vector2(-11 * f, -10 - flap) * k, base + Vector2(-12 * f, -2) * k, base + Vector2(-5 * f, 4) * k])
 			_outline(ci, fw, 0.8 * k)
-			ci.draw_colored_polygon(fw, col)
+			_fill(ci, fw, col)
 			for i in range(3):
 				ci.draw_line(base + Vector2(-4 * f, 1) * k, base + Vector2((-8 - i * 1.5) * f, -6 + i * 3 - flap * 0.5) * k, col.darkened(0.2), 0.6 * k)
 

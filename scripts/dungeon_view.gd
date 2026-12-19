@@ -227,7 +227,8 @@ func _refresh_run() -> void:
 		return
 	msg.text = run.message
 	info.text = "Depth %d  Room %d%s\nHP %d/%d   ATK %d\nLoot: %d gold, %d shards, %d items" % [run.depth, run.room + 1, "  BOSS" if run.is_boss_room() else "", int(maxf(run.hp, 0.0)), int(run.max_hp), int(run.atk), int(run.gold), run.shards, run.items.size()]
-	marker_speed = 2.4 + 0.35 * float(run.depth)
+	# one full sweep takes about 2-4 seconds; a little quicker deeper down
+	marker_speed = minf(1.5 + 0.12 * float(run.depth), 2.6)
 	match run.state:
 		"choose":
 			_set_actions([_btn("Return to the tower with loot", _retreat, "bag")])

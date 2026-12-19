@@ -132,7 +132,8 @@ func festival_gift() -> bool:
 	shards += 5
 	torches = maxi(torches, max_torches())
 	arcade_tokens = maxi(arcade_tokens, max_arcade_tokens())
-	toast.emit("Merry Christmas! The tower leaves you a gift: +%d gold, +5 Soul Shards, torches and tokens refilled" % int(g))
+	var hello := ("Happy New Year %d!" % Season.new_year_number()) if Season.new_year() else "Merry Christmas!"
+	toast.emit("%s The tower leaves you a gift: +%d gold, +5 Soul Shards, torches and tokens refilled" % [hello, int(g)])
 	changed.emit()
 	return true
 
